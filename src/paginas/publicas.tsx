@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
-import { ArrowLeft, ArrowRight, Check, Clock, Sparkles } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Clock } from "lucide-react";
 import { estaLibre, fechaTexto, HORARIOS, hoy, minutos, nuevoId, pesos, useKomni, type Sesion } from "../datos";
+import { Logo, Simbolo } from "../logo";
 import { Boton, Calendario, claseCampo, cx, Tarjeta, Vacio } from "../ui";
 
 /* ================= Entrada ================= */
@@ -11,9 +12,15 @@ const PERFILES: { rol: Sesion["rol"]; t: string; desc: string }[] = [
 ];
 export function Entrada({ onEntrar }: { onEntrar: (rol: Sesion["rol"]) => void }) {
   return (
-    <main className="flex min-h-screen items-center justify-center p-4">
+    <main className="grid min-h-screen grid-rows-[auto_1fr] lg:grid-cols-2 lg:grid-rows-1">
+      <div className="relative flex flex-col justify-center overflow-hidden bg-primary px-6 py-10 text-white lg:p-16">
+        <Simbolo className="absolute -bottom-24 -right-16 h-72 text-white/[0.07] lg:-bottom-40 lg:-right-32 lg:h-[42rem]" />
+        <Logo className="relative h-12 w-auto self-start lg:h-20" />
+        <p className="relative mt-4 text-xl font-medium lg:mt-7 lg:text-3xl">Conecta tu estética con el futuro</p>
+        <span className="relative mt-5 h-1.5 w-16 rounded-full bg-accent lg:mt-8" />
+      </div>
+      <div className="flex items-center justify-center p-4 py-8">
       <Tarjeta className="w-full max-w-md p-6">
-        <p className="mb-5 flex items-center gap-2 text-xl font-bold text-primary"><Sparkles className="h-6 w-6" />Komni</p>
         <h1 className="text-2xl font-semibold">Bienvenido</h1>
         <p className="mt-1 text-sm text-muted-foreground">Gestión de Spa - Sistema de Administración</p>
         <p className="mb-3 mt-6 text-sm font-medium">Elige con qué perfil quieres entrar</p>
@@ -24,6 +31,7 @@ export function Entrada({ onEntrar }: { onEntrar: (rol: Sesion["rol"]) => void }
         <p className="mt-5 rounded-lg bg-accent/10 p-3 text-sm">Versión de demostración con datos de ejemplo. Todavía no pide correo ni contraseña.</p>
         <a href="#reservar" className="mt-5 inline-block text-sm font-medium text-primary underline-offset-4 hover:underline">Ver la página de reservas en línea</a>
       </Tarjeta>
+      </div>
     </main>
   );
 }
@@ -64,9 +72,9 @@ export function Reservar() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-background via-background to-accent/20">
-      <header className="border-b bg-card/50"><div className="container flex items-center justify-between px-4 py-4"><span className="flex items-center gap-2 text-xl font-bold"><Sparkles className="h-6 w-6 text-primary" />Komni</span><a href="#entrar" className="text-sm text-muted-foreground hover:text-foreground">Acceso staff</a></div></header>
+      <header className="sobre-marca bg-primary text-white"><div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-4"><Logo className="h-8 w-auto" /><a href="#entrar" className="rounded-md px-2 py-1 text-sm text-white/90 hover:text-white">Acceso staff</a></div></header>
       <main className="mx-auto max-w-3xl px-4 py-10">
-        <div className="mb-8 text-center"><h1 className="text-3xl font-bold tracking-tight md:text-4xl">Reserva tu cita online</h1><p className="mt-2 text-muted-foreground">Reserva en menos de un minuto.</p><p className="mx-auto mt-4 max-w-md rounded-lg bg-accent/15 px-4 py-2 text-sm">Demostración: las reservas todavía no llegan al centro.</p></div>
+        <div className="mb-8 text-center"><h1 className="text-3xl font-bold tracking-tight text-primary md:text-4xl">Reserva tu cita online</h1><p className="mt-2 text-muted-foreground">Reserva en menos de un minuto.</p><p className="mx-auto mt-4 max-w-md rounded-lg bg-accent/15 px-4 py-2 text-sm">Demostración: las reservas todavía no llegan al centro.</p></div>
         {paso < 4 && <ol className="mb-8 flex items-center justify-center gap-2" aria-label={`Paso ${paso} de 3`}>{[1, 2, 3].map((n) => <li key={n} className="flex items-center gap-2"><span className={cx("flex h-8 w-8 items-center justify-center rounded-full text-sm font-semibold", paso >= n ? "bg-primary text-primary-foreground" : "bg-secondary text-muted-foreground")}>{n}</span>{n < 3 && <span className={cx("h-0.5 w-12", paso > n ? "bg-primary" : "bg-border")} />}</li>)}</ol>}
         <Tarjeta className="p-5 sm:p-6">
           {paso === 1 && <>

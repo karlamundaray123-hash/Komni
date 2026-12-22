@@ -35,15 +35,15 @@ export const Bloque = ({ titulo, desc, extra, className, children }: { titulo: R
 
 export const Encabezado = ({ titulo, desc, children }: { titulo: string; desc: string; children?: ReactNode }) => (
   <div className="flex flex-wrap items-center justify-between gap-4">
-    <div><h2 className="text-3xl font-bold tracking-tight">{titulo}</h2><p className="text-muted-foreground">{desc}</p></div>
+    <div><h2 className="text-3xl font-bold tracking-tight text-primary">{titulo}</h2><p className="text-muted-foreground">{desc}</p></div>
     {children && <div className="flex flex-wrap gap-2">{children}</div>}
   </div>
 );
 
 export const Cifra = ({ nombre, valor, nota, icono: I, tono }: { nombre: string; valor: ReactNode; nota?: ReactNode; icono?: LucideIcon; tono?: string }) => (
   <Tarjeta className="p-5 sm:p-6">
-    <div className="flex items-start justify-between gap-2"><p className="text-sm font-medium text-muted-foreground">{nombre}</p>{I && <I className="h-4 w-4 shrink-0 text-accent" aria-hidden />}</div>
-    <p className="mt-2 text-2xl font-bold">{valor}</p>
+    <div className="flex items-start justify-between gap-2"><p className="text-sm font-medium text-muted-foreground">{nombre}</p>{I && <span className="-mr-1 -mt-1 rounded-md bg-accent/20 p-2 text-primary"><I className="h-4 w-4" aria-hidden /></span>}</div>
+    <p className="mt-2 text-3xl font-bold tracking-tight text-primary">{valor}</p>
     {nota && <p className={cx("text-xs", tono ?? "text-muted-foreground")}>{nota}</p>}
   </Tarjeta>
 );

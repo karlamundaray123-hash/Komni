@@ -1,32 +1,38 @@
+@import "@fontsource-variable/figtree";
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-/* Colores de marca de Komni, iguales a los del sitio original. */
+/*
+ * Marca de Komni.
+ * --primary es el verde azulado del manual (#005B73). Para usar el tono más oscuro
+ * con el que está dibujado el manual (#003D47), cambia esa línea por: 188 100% 14%;
+ */
 :root {
   color-scheme: light;
   --background: 0 0% 98%;
-  --foreground: 190 100% 15%;
+  --foreground: 188 100% 14%;
   --card: 0 0% 100%;
-  --card-foreground: 190 100% 15%;
-  --primary: 190 100% 23%;
+  --card-foreground: 188 100% 14%;
+  --primary: 193 100% 22.5%;
   --primary-foreground: 0 0% 100%;
   --secondary: 190 15% 95%;
-  --secondary-foreground: 190 100% 23%;
+  --secondary-foreground: 193 100% 22.5%;
   --muted: 190 15% 96%;
   --muted-foreground: 190 22% 38%;
-  --accent: 45 63% 53%;
-  --accent-foreground: 190 100% 15%;
+  --accent: 46 65% 52%;
+  --accent-foreground: 188 100% 14%;
   --destructive: 0 72% 46%;
   --destructive-foreground: 0 0% 100%;
   --border: 190 15% 90%;
   --input: 190 15% 82%;
-  --ring: 190 100% 23%;
+  --ring: 193 100% 22.5%;
   --radius: 1rem;
 }
 
 * { @apply border-border; }
-body { @apply bg-background text-foreground antialiased; }
+body { @apply bg-background font-sans text-foreground antialiased; }
+.sobre-marca :is(a, button) { @apply focus-visible:ring-accent focus-visible:ring-offset-primary; }
 button, a, input, select, textarea { @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2; }
 dialog::backdrop { background: rgb(0 30 36 / 0.6); }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

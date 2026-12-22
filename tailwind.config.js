@@ -6,6 +6,7 @@ export default {
   theme: {
     container: { center: true, screens: { "2xl": "1400px" } },
     extend: {
+      fontFamily: { sans: ["Figtree Variable", "ui-sans-serif", "system-ui", "sans-serif"] },
       colors: {
         background: c("background"), foreground: c("foreground"), border: c("border"), input: c("input"), ring: c("ring"),
         card: par("card"), primary: par("primary"), secondary: par("secondary"), muted: par("muted"),

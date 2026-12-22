@@ -25,4 +25,5 @@ npm run build    # genera dist/index.html
 - `src/datos.ts`: tipos, datos de ejemplo y guardado. Es el punto donde se conecta una base de datos.
 - `src/ui.tsx`: botones, tarjetas, formularios y calendario.
 - `src/paginas/`: pantallas (`gestion`, `control`, `publicas`).
-- `src/index.css`: colores de marca.
+- `src/index.css`: colores y tipografía de marca (el color principal se cambia en `--primary`).
+- `src/logo.tsx`: logotipo y símbolo.
