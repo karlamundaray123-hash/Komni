@@ -3,8 +3,8 @@
 Gestión inteligente para tu estética: agenda, clientes, servicios, empleados, inventario, proveedores, compras, contabilidad, reportes, marketing, usuarios, auditoría, panel de profesional y reservas en línea.
 
 - Los datos se guardan en una base PostgreSQL (Neon, conectada desde Vercel).
-- Se entra con correo y contraseña. No hay registro abierto: las cuentas las crea la administración en **Usuarios**.
-- No envía correos ni está conectado a redes sociales.
+- Se entra con correo y contraseña. Las cuentas del equipo las crea la administración en **Usuarios**. Las clientas pueden registrarse solas confirmando su correo.
+- Los correos (registro y contraseña olvidada) salen por Resend. No está conectado a redes sociales.
 
 ## Quién ve qué
 
@@ -24,6 +24,8 @@ El menú (Turnos, CRM, ERP, Configuraciones) y quién ve cada página están en 
 | --- | --- |
 | `DATABASE_URL` | Conexión a la base. La pone la integración de Neon. |
 | `CODIGO_ACTIVACION_SHA256` | Huella SHA-256 del código que permite crear la primera cuenta. Deja de servir cuando ya existe una. |
+| `RESEND_API_KEY` | Clave de Resend. Sin ella, el registro y la recuperación por correo no aparecen. |
+| `CORREO_REMITENTE` | Opcional. Por defecto, `Komni <onboarding@resend.dev>`, que solo entrega a la dirección dueña de la cuenta de Resend. Con un dominio verificado: `Komni <hola@tudominio.com>`. |
 | `ZONA_HORARIA` | Opcional. Por defecto, `America/Argentina/Buenos_Aires`. |
 
 Nunca guardes claves en este repositorio: es público.

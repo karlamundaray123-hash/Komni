@@ -1,6 +1,8 @@
-import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
+import { waitUntil } from "@vercel/functions";
 import { auth, claveValida, crearUsuario, ponerClave } from "./acceso.js";
 import { direccion, pool, transaccion } from "./base.js";
+import { enviarCorreo, hayCorreo } from "./correo.js";
 import { columna, esCumple, esFecha, esHora, seleccion, TABLAS, valores } from "./esquema.js";
 
 const ZONA = process.env.ZONA_HORARIA || "America/Argentina/Buenos_Aires";
@@ -21,8 +23,8 @@ function ahora() {
 const registrar = (usuario, accion, tipo, detalle = "", c = pool) => c.query("INSERT INTO registros (usuario, accion, tipo, detalle) VALUES ($1,$2,$3,$4)", [usuario, accion, tipo, detalle]);
 
 /** Tope de intentos por visitante, para frenar abusos en lo que es público. */
-async function limitar(req, nombre, max, horas) {
-  const ip = (req.headers.get("x-forwarded-for") || "local").split(",")[0].trim();
+async function limitar(req, nombre, max, horas, quien) {
+  const ip = quien ?? (req.headers.get("x-forwarded-for") || "local").split(",")[0].trim();
   const { rows } = await pool.query(`INSERT INTO limites (clave) VALUES ($1) ON CONFLICT (clave) DO UPDATE SET
     n = CASE WHEN limites.inicio < now() - make_interval(hours => $2) THEN 1 ELSE limites.n + 1 END,
     inicio = CASE WHEN limites.inicio < now() - make_interval(hours => $2) THEN now() ELSE limites.inicio END RETURNING n`,
@@ -230,11 +232,79 @@ async function activar(req, x) {
   });
 }
 
-async function reservar(req, x) {
+function contacto(x) {
   const n = String(x.nombre ?? "").trim(), t = String(x.telefono ?? "").trim(), m = String(x.email ?? "").trim();
   if (n.length < 2 || n.length > 100) throw falla(400, "El nombre es obligatorio.");
   if (t.length > 20 || t.replace(/\D/g, "").length < 7) throw falla(400, "Escribe un teléfono válido.");
   if (!esCorreo(m)) throw falla(400, "Escribe un email válido.");
+  return { n, t, m };
+}
+
+/* ---------- Registro de clientas y contraseña olvidada ----------
+   La contraseña se elige recién al abrir el enlace del correo. Así, quien registre el correo de otra
+   persona no consigue nada: la cuenta y el historial solo se abren desde ese buzón. */
+async function mandarEnlace(req, { email, motivo, nombre = "", telefono = "", ...correo }) {
+  const secreto = randomBytes(32).toString("base64url");
+  await pool.query("DELETE FROM enlaces WHERE vence < now()");
+  await pool.query("INSERT INTO enlaces (huella, email, motivo, nombre, telefono, vence) VALUES ($1,$2,$3,$4,$5, now() + interval '1 hour')", [sha(secreto).toString("hex"), email, motivo, nombre, telefono]);
+  await enviarCorreo({ para: email, enlace: `${new URL(req.url).origin}/#crear-clave=${secreto}`, ...correo });
+}
+const buscarCuenta = async (email) => (await pool.query('SELECT id, activo FROM "user" WHERE email = $1', [email])).rows[0];
+
+async function registro(req, x) {
+  if (!hayCorreo()) throw falla(503, "El registro todavía no está disponible.");
+  const { n, t, m } = contacto(x), email = m.toLowerCase();
+  await limitar(req, "registro", 5, 1);
+  await limitar(req, "enlace", 3, 1, email);
+  const cuenta = await buscarCuenta(email);
+  // La respuesta es la misma haya o no cuenta, para no revelar quién es clienta.
+  try {
+    if (cuenta) await mandarEnlace(req, { email, motivo: "clave", asunto: "Ya tienes una cuenta en Komni", texto: "Alguien intentó crear una cuenta con este correo, pero ya tienes una. Si olvidaste tu contraseña, puedes elegir otra.", boton: "Elegir otra contraseña" });
+    else await mandarEnlace(req, { email, motivo: "registro", nombre: n, telefono: t, asunto: "Confirma tu correo en Komni", texto: "Para terminar de crear tu cuenta, confirma tu correo y elige tu contraseña.", boton: "Confirmar y elegir contraseña" });
+  } catch (e) {
+    console.error("Correo de registro:", e.message);
+    throw falla(502, "No pudimos enviar el correo a esa dirección. Pide al centro que te cree la cuenta.");
+  }
+}
+async function olvido(req, x) {
+  if (!hayCorreo()) throw falla(503, "La recuperación por correo todavía no está disponible.");
+  if (!esCorreo(x.email)) throw falla(400, "Escribe un correo válido.");
+  const email = x.email.toLowerCase();
+  await limitar(req, "olvido", 5, 1);
+  await limitar(req, "enlace", 3, 1, email);
+  // Se envía aparte: ni la respuesta ni su demora dicen si la cuenta existe.
+  waitUntil((async () => {
+    if ((await buscarCuenta(email))?.activo) await mandarEnlace(req, { email, motivo: "clave", asunto: "Elige otra contraseña de Komni", texto: "Pediste cambiar tu contraseña de Komni.", boton: "Elegir otra contraseña" });
+  })().catch((e) => console.error("Correo de contraseña:", e.message)));
+}
+async function crearClave(req, x) {
+  await limitar(req, "crear-clave", 20, 1);
+  if (!claveValida(x.clave)) throw falla(400, "La contraseña necesita al menos 8 caracteres, una mayúscula y un número.");
+  return transaccion(async (c) => {
+    const e = (await c.query("DELETE FROM enlaces WHERE huella = $1 AND vence > now() RETURNING email, motivo, nombre, telefono", [sha(x.enlace ?? "").toString("hex")])).rows[0];
+    if (!e) throw falla(410, "Este enlace ya no sirve. Pide uno nuevo.");
+    await c.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [`cuenta|${e.email}`]);
+    const cuenta = await buscarCuenta(e.email);
+    if (e.motivo === "clave" || cuenta) {
+      if (!cuenta?.activo) throw falla(403, "Esta cuenta no tiene acceso. Habla con el centro.");
+      await ponerClave(cuenta.id, x.clave);
+      await pool.query('UPDATE "user" SET "debeCambiar" = false, "emailVerified" = true WHERE id = $1', [cuenta.id]);
+      await registrar(e.email, "Contraseña Restablecida", "usuario", "Por correo", c);
+    } else {
+      // Con el correo confirmado, se une a su ficha si ya existía; si no, se crea una.
+      const ficha = (await c.query('SELECT id FROM clientes k WHERE lower(email) = $1 AND NOT EXISTS (SELECT 1 FROM "user" u WHERE u."clienteId" = k.id) ORDER BY creado LIMIT 1', [e.email])).rows[0];
+      const id = ficha?.id ?? randomUUID();
+      if (!ficha) await c.query("INSERT INTO clientes (id, nombre, email, telefono, notas, creado) VALUES ($1,$2,$3,$4,'',$5)", [id, e.nombre, e.email, e.telefono, ahora().hoy]);
+      await crearUsuario({ email: e.email, clave: x.clave, rol: "customer", clienteId: id, debeCambiar: false, verificado: true });
+      await registrar(e.email, "Registro de Clienta", "usuario", ficha ? "Unida a su ficha" : "Ficha nueva", c);
+    }
+    await c.query("DELETE FROM enlaces WHERE email = $1", [e.email]);
+    return { email: e.email };
+  });
+}
+
+async function reservar(req, x) {
+  const { n, t, m } = contacto(x);
   const { hoy, minuto } = ahora();
   const limite = new Date(Date.now() + 366 * 864e5).toISOString().slice(0, 10);
   if (!esFecha(x.fecha) || !esHora(x.hora) || minutos(x.hora) % 30 || minutos(x.hora) < 540 || minutos(x.hora) > 1170 || x.fecha > limite || x.fecha < hoy || (x.fecha === hoy && minutos(x.hora) <= minuto)) throw falla(400, "Ese horario no está disponible. Elige otro.");
@@ -294,7 +364,7 @@ export async function atender(req) {
         pool.query("SELECT id, nombre, puesto, color FROM empleados WHERE activo ORDER BY nombre"),
         pool.query('SELECT EXISTS (SELECT 1 FROM "user") AS si'),
       ]);
-      return json({ servicios: s.rows, empleados: e.rows, activado: u.rows[0].si, ...ahora() });
+      return json({ servicios: s.rows, empleados: e.rows, activado: u.rows[0].si, registro: hayCorreo(), ...ahora() });
     }
     if (clave === "GET ocupados") {
       const f = url.searchParams.get("fecha");
@@ -303,6 +373,9 @@ export async function atender(req) {
     }
     if (clave === "GET datos") return json(await respuesta(await usuario(req)));
     if (clave === "POST reservar") { await reservar(req, await cuerpo(req)); return json({ ok: true }); }
+    if (clave === "POST registro") { await registro(req, await cuerpo(req)); return json({ ok: true }); }
+    if (clave === "POST olvido") { await olvido(req, await cuerpo(req)); return json({ ok: true }); }
+    if (clave === "POST crear-clave") return json(await crearClave(req, await cuerpo(req)));
     if (clave === "POST activar") { await activar(req, await cuerpo(req)); return json({ ok: true }); }
     if (clave === "POST cambios") { const u = await usuario(req, "admin", "staff"); await cambios(u, await cuerpo(req)); return json(await respuesta(u)); }
     if (clave === "POST cumpleanos") {

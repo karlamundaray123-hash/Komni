@@ -4,7 +4,7 @@ import { claveValida, fechaTexto, HORARIOS, minutos, pedir, pesos, REGLA_CLAVE, 
 import { Logo, Simbolo } from "../logo";
 import { Boton, Calendario, claseCampo, cx, Tarjeta, Vacio } from "../ui";
 
-interface Publico { servicios: Servicio[]; empleados: Pick<Empleado, "id" | "nombre" | "puesto" | "color">[]; activado: boolean; hoy: string; minuto: number }
+interface Publico { servicios: Servicio[]; empleados: Pick<Empleado, "id" | "nombre" | "puesto" | "color">[]; activado: boolean; registro: boolean; hoy: string; minuto: number }
 
 /* ================= Entrada ================= */
 type CampoClave = [clave: string, etiqueta: string, tipo: string, autocompletar: string];
@@ -48,23 +48,46 @@ function Acceso({ titulo, desc, campos, boton, onEnviar, children }: { titulo: s
 const entrar = (email: string, password: string) => pedir("auth/sign-in/email", { email: email.trim(), password });
 const revisar = (a: string, b: string) => (!claveValida(a) ? `La contraseña debe tener: ${REGLA_CLAVE.toLowerCase()}` : a !== b ? "Las dos contraseñas no coinciden." : "");
 
-export function Entrada({ onEntrar }: { onEntrar: () => Promise<void> }) {
-  const [activado, setActivado] = useState(true);
-  const [olvido, setOlvido] = useState(false);
-  useEffect(() => { pedir<Publico>("publico").then((p) => setActivado(p.activado)).catch(() => {}); }, []);
+const enlace = "font-medium text-primary underline-offset-4 hover:underline";
+const Volver = () => <a href="#entrar" className={cx("mt-4 inline-block text-sm", enlace)}>Volver a iniciar sesión</a>;
+
+/** Llega desde el correo: elegir la contraseña confirma el correo y abre la cuenta. */
+export const CrearClave = ({ secreto, onEntrar }: { secreto: string; onEntrar: () => Promise<void> }) => (
+  <Acceso titulo="Elige tu contraseña" desc="Confirmamos tu correo con este enlace. Solo falta tu contraseña." boton="Guardar y entrar"
+    campos={[["clave", "Contraseña", "password", "new-password"], ["otra", "Repite la contraseña", "password", "new-password"]]}
+    onEnviar={async (v) => { const e = revisar(v.clave, v.otra); if (e) return e; const r = await pedir<{ email: string }>("crear-clave", { enlace: secreto, clave: v.clave }); await entrar(r.email, v.clave); await onEntrar(); }}>
+    <p className="mt-4 text-sm text-muted-foreground">{REGLA_CLAVE}</p><Volver />
+  </Acceso>);
+
+export function Entrada({ ruta, onEntrar }: { ruta: string; onEntrar: () => Promise<void> }) {
+  const [activado, setActivado] = useState(true), [correo, setCorreo] = useState(false);
+  const [olvido, setOlvido] = useState(false), [enviado, setEnviado] = useState("");
+  useEffect(() => { pedir<Publico>("publico").then((p) => { setActivado(p.activado); setCorreo(p.registro); }).catch(() => {}); }, []);
+  useEffect(() => setEnviado(""), [ruta]);
   if (!activado) return (
     <Acceso key="activar" titulo="Activa Komni" desc="Crea la primera cuenta de administración. Este paso se hace una sola vez." boton="Crear mi cuenta"
       campos={[["codigo", "Código de activación", "text", "off"], ["email", "Correo electrónico", "email", "username"], ["clave", "Contraseña", "password", "new-password"], ["otra", "Repite la contraseña", "password", "new-password"]]}
       onEnviar={async (v) => { const e = revisar(v.clave, v.otra); if (e) return e; await pedir("activar", { codigo: v.codigo, email: v.email.trim(), clave: v.clave }); await entrar(v.email, v.clave); await onEntrar(); }}>
       <p className="mt-4 text-sm text-muted-foreground">{REGLA_CLAVE}</p>
     </Acceso>);
+  if (correo && (ruta === "registro" || ruta === "olvido")) {
+    const nueva = ruta === "registro";
+    return (
+      <Acceso key={ruta} titulo={nueva ? "Crea tu cuenta" : "¿Olvidaste tu contraseña?"} desc={nueva ? "Para ver tus visitas, servicios y productos. Usa el correo que le diste al centro." : "Te enviaremos un enlace para elegir otra."} boton={nueva ? "Crear mi cuenta" : "Enviar enlace"}
+        campos={[...(nueva ? [["nombre", "Nombre completo", "text", "name"], ["telefono", "Teléfono", "tel", "tel"]] as CampoClave[] : []), ["email", "Correo electrónico", "email", "email"]]}
+        onEnviar={async (v) => { setEnviado(""); await pedir(ruta, v); setEnviado(nueva ? `Revisa ${v.email.trim()}: te enviamos un enlace para confirmar tu correo y elegir tu contraseña. Vence en una hora.` : `Si ${v.email.trim()} tiene una cuenta, recibirá un enlace. Vence en una hora.`); }}>
+        {enviado && <p role="status" className="mt-4 rounded-lg bg-accent/15 p-3 text-sm">{enviado} Si no lo ves, busca en correo no deseado.</p>}
+        <Volver />
+      </Acceso>);
+  }
   return (
     <Acceso key="entrar" titulo="Bienvenido" desc="Gestión de Spa - Sistema de Administración" boton="Iniciar Sesión"
       campos={[["email", "Correo electrónico", "email", "username"], ["clave", "Contraseña", "password", "current-password"]]}
       onEnviar={async (v) => { await entrar(v.email, v.clave); await onEntrar(); }}>
-      <button type="button" aria-expanded={olvido} onClick={() => setOlvido(!olvido)} className="mt-4 text-sm font-medium text-primary underline-offset-4 hover:underline">¿Olvidaste tu contraseña?</button>
+      {correo ? <a href="#olvido" className={cx("mt-4 inline-block text-sm", enlace)}>¿Olvidaste tu contraseña?</a> : <button type="button" aria-expanded={olvido} onClick={() => setOlvido(!olvido)} className="mt-4 text-sm font-medium text-primary underline-offset-4 hover:underline">¿Olvidaste tu contraseña?</button>}
       {olvido && <p className="mt-2 rounded-lg bg-accent/10 p-3 text-sm">Pide a la administración de tu centro que te dé una contraseña nueva desde la sección Usuarios.</p>}
-      <p className="mt-4 border-t pt-4 text-sm text-muted-foreground">¿Quieres una cita? <a href="#reservar" target="_blank" rel="noopener" className="font-medium text-primary underline-offset-4 hover:underline">Reserva en línea</a></p>
+      {correo && <p className="mt-4 border-t pt-4 text-sm text-muted-foreground">¿Eres clienta? <a href="#registro" className={enlace}>Crea tu cuenta</a></p>}
+      <p className={cx("text-sm text-muted-foreground", correo ? "mt-2" : "mt-4 border-t pt-4")}>¿Quieres una cita? <a href="#reservar" target="_blank" rel="noopener" className="font-medium text-primary underline-offset-4 hover:underline">Reserva en línea</a></p>
     </Acceso>);
 }
 
@@ -152,6 +175,7 @@ export function Reservar() {
             <span className="flex h-16 w-16 items-center justify-center rounded-full bg-primary/10"><Check className="h-8 w-8 text-primary" /></span>
             <div><h2 className="text-2xl font-bold">¡Reserva confirmada!</h2><p className="mt-2 text-muted-foreground">Tu cita ya está en la agenda del centro. Guarda estos datos, porque no enviamos correo de confirmación.</p></div>
             <dl className="w-full max-w-sm space-y-1 rounded-lg border p-4 text-left text-sm">{[["Servicio", serv?.nombre], ["Profesional", emp?.nombre], ["Fecha", largo(fecha!)], ["Hora", hora]].map(([a, b]) => <div key={a}><dt className="inline text-muted-foreground">{a}: </dt><dd className="inline font-medium">{b}</dd></div>)}</dl>
+            {d.registro && <p className="text-sm text-muted-foreground">¿Quieres ver tus citas y tu historial? <a href="#registro" className={enlace}>Crea tu cuenta</a></p>}
             <Boton variante="outline" onClick={reiniciar}>Hacer otra reserva</Boton>
           </div>}
           </>}

@@ -36,9 +36,9 @@ export const auth = betterAuth(opciones);
 
 export const claveValida = (c) => typeof c === "string" && c.length >= 8 && c.length <= 72 && /[A-Z]/.test(c) && /\d/.test(c);
 
-export async function crearUsuario({ email, clave, rol, empleadoId = null, clienteId = null, debeCambiar }) {
+export async function crearUsuario({ email, clave, rol, empleadoId = null, clienteId = null, debeCambiar, verificado = false }) {
   const ctx = await auth.$context;
-  const u = await ctx.internalAdapter.createUser({ email: email.toLowerCase(), name: email.split("@")[0], emailVerified: false, rol, empleadoId, clienteId, activo: true, debeCambiar });
+  const u = await ctx.internalAdapter.createUser({ email: email.toLowerCase(), name: email.split("@")[0], emailVerified: verificado, rol, empleadoId, clienteId, activo: true, debeCambiar });
   await ctx.internalAdapter.linkAccount({ userId: u.id, providerId: "credential", accountId: u.id, password: await ctx.password.hash(clave) });
   return u;
 }

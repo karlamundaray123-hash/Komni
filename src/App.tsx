@@ -5,7 +5,7 @@ import { Logo } from "./logo";
 import { Boton, cx, Dialogo } from "./ui";
 import { Agenda, Clientes, Compras, Contabilidad, Dashboard, Empleados, Inventario, Marketing, Proveedores, Servicios, Ventas } from "./paginas/gestion";
 import { Auditoria, Comisiones, MiHistorial, MiPanel, Reportes, ROLES, Usuarios } from "./paginas/control";
-import { CambiarClave, Entrada, Reservar } from "./paginas/publicas";
+import { CambiarClave, CrearClave, Entrada, Reservar } from "./paginas/publicas";
 
 type Rol = Sesion["rol"];
 const OFICINA: Rol[] = ["admin", "staff"], ADMIN: Rol[] = ["admin"];
@@ -109,7 +109,7 @@ export default function App() {
     try { await pedir("auth/sign-out", {}); } catch (e) { return avisar((e as Error).message); }
     poner(null); location.hash = "entrar";
   };
-  const alEntrar = async () => { await cargar(); if (["entrar", "clave"].includes(leerRuta())) location.hash = MENU.flatMap((m) => m.paginas).find((p) => p.roles.includes(ultima.current?.sesion.rol ?? "admin"))!.ruta; };
+  const alEntrar = async () => { await cargar(); if (/^(entrar|clave|registro|olvido|crear-clave=.*)$/.test(leerRuta())) location.hash = MENU.flatMap((m) => m.paginas).find((p) => p.roles.includes(ultima.current?.sesion.rol ?? "admin"))!.ruta; };
 
   const menuVisible = MENU.map((m) => ({ ...m, paginas: m.paginas.filter((p) => sesion && p.roles.includes(sesion.rol)) })).filter((m) => m.paginas.length);
   const permitidas = menuVisible.flatMap((m) => m.paginas);
@@ -122,8 +122,8 @@ export default function App() {
 
   return (
     <>
-      {ruta === "reservar" ? <Reservar /> : cargando ? <Espera>Cargando...</Espera>
-        : !ctx || !sesion ? (problema ? <Espera><span role="alert">{problema}</span><Boton className="mt-4" onClick={() => { setCargando(true); cargar(); }}>Reintentar</Boton></Espera> : <Entrada onEntrar={alEntrar} />)
+      {ruta === "reservar" ? <Reservar /> : ruta.startsWith("crear-clave=") ? <CrearClave key={ruta} secreto={ruta.slice(12)} onEntrar={alEntrar} /> : cargando ? <Espera>Cargando...</Espera>
+        : !ctx || !sesion ? (problema ? <Espera><span role="alert">{problema}</span><Boton className="mt-4" onClick={() => { setCargando(true); cargar(); }}>Reintentar</Boton></Espera> : <Entrada ruta={ruta} onEntrar={alEntrar} />)
         : sesion.debeCambiar || ruta === "clave" ? <CambiarClave obligatorio={sesion.debeCambiar} onListo={async () => { await alEntrar(); avisar("Contraseña guardada"); }} onSalir={sesion.debeCambiar ? salir : () => { location.hash = "inicio"; }} /> : (
         <Ctx.Provider value={ctx}>
         <div className="min-h-screen lg:pl-64">
