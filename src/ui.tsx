@@ -145,13 +145,13 @@ export function Formulario({ titulo, desc, campos, inicial = {}, boton = "Guarda
   );
 }
 
-export function Confirmar({ titulo, texto, boton = "Eliminar", onSi, onCerrar }: { titulo: string; texto: string; boton?: string; onSi: () => Resultado; onCerrar: () => void }) {
+export function Confirmar({ titulo, texto, boton = "Eliminar", variante = "destructive", onSi, onCerrar }: { titulo: string; texto: string; boton?: string; variante?: keyof typeof VARIANTES; onSi: () => Resultado; onCerrar: () => void }) {
   const [error, setError] = useState(""), [ocupado, setOcupado] = useState(false);
   const si = async () => { setOcupado(true); const r = await onSi(); if (r) { setError(r); setOcupado(false); } else onCerrar(); };
   return (
     <Dialogo titulo={titulo} desc={texto} onCerrar={onCerrar}>
       {error && <p role="alert" className="mb-4 text-sm font-medium text-destructive">{error}</p>}
-      <div className="flex justify-end gap-2"><Boton variante="outline" onClick={onCerrar}>Cancelar</Boton><Boton variante="destructive" disabled={ocupado} onClick={si}>{boton}</Boton></div>
+      <div className="flex justify-end gap-2"><Boton variante="outline" onClick={onCerrar}>Cancelar</Boton><Boton variante={variante} disabled={ocupado} onClick={si}>{boton}</Boton></div>
     </Dialogo>
   );
 }

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Calendar, Clock, DollarSign, Facebook, Instagram, Mail, MapPin, Music2, Package, Pencil, Phone, Plus, Search, Trash2, TrendingDown, TrendingUp, Truck, Users, CheckCircle2, AlertTriangle, XCircle } from "lucide-react";
 import { cambiarEstado, estaLibre, fechaTexto, HORARIOS, hoy, mesActual, nuevoId, pesos, sumarDias, sumarMeses, useKomni, type Cita, type Cliente, type Empleado, type Campana, type Movimiento, type Servicio, type Kpis, type EstadoCita, type EstadoOrden, type Orden, type Plataforma, type Producto, type Proveedor } from "../datos";
 import { Bloque, Boton, Calendario, Cifra, claseCampo, Confirmar, cx, Dialogo, Encabezado, Etiqueta, Formulario, mayus, Progreso, Tarjeta, TONO_CITA, Vacio, type Tono } from "../ui";
+import { PanelEnVentana } from "./control";
 
 const fila = "flex flex-wrap items-center justify-between gap-4 rounded-lg border p-4 transition-colors hover:bg-secondary/60";
 const ESTADOS: EstadoCita[] = ["programada", "confirmada", "finalizada", "cancelada"];
@@ -17,7 +18,7 @@ export function Dashboard() {
   const bajos = d.productos.filter((p) => p.stock < p.minimo).length;
   return (
     <div className="space-y-6">
-      <Encabezado titulo="Dashboard" desc="Vista general de tu centro de estética" />
+      <Encabezado titulo="Resumen del día" desc="Vista general de tu centro de estética" />
       <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
         <Cifra nombre="Citas de Hoy" valor={deHoy.length} icono={Calendar} nota={`${deHoy.filter((c) => c.estado === "programada").length} por confirmar`} />
         <Cifra nombre="Clientes" valor={d.clientes.length} icono={Users} nota={`${d.clientes.filter((c) => c.creado.startsWith(mes)).length} nuevos este mes`} />
@@ -175,20 +176,22 @@ export function Empleados() {
   const { d, cambiar, sesion } = useKomni();
   const [form, setForm] = useState<Empleado | "nuevo" | null>(null);
   const [kpi, setKpi] = useState<Empleado | null>(null);
+  const [ver, setVer] = useState<Empleado | null>(null);
   const editar = form && form !== "nuevo" ? form : null;
   const admin = sesion?.rol === "admin", mes = mesActual();
   const pct = (a: number, b: number) => (b ? Math.min(100, Math.round((a / b) * 100)) : 0);
   return (
     <div className="space-y-6">
-      <Encabezado titulo="Empleados" desc="Gestiona tu equipo de trabajo y seguimiento de KPIs">{admin && <Boton onClick={() => setForm("nuevo")}><Plus className="h-4 w-4" />Nuevo Empleado</Boton>}</Encabezado>
-      {!d.empleados.length && <Tarjeta><Vacio>{admin ? "Agrega a tu equipo para poder agendar citas y recibir reservas en línea." : "No hay empleados registrados."}</Vacio></Tarjeta>}
+      <Encabezado titulo="Profesionales" desc="Tu equipo: comisiones, agenda y KPIs">{admin && <Boton onClick={() => setForm("nuevo")}><Plus className="h-4 w-4" />Nueva Profesional</Boton>}</Encabezado>
+      {!d.empleados.length && <Tarjeta><Vacio>{admin ? "Agrega a tu equipo para poder agendar citas y recibir reservas en línea." : "No hay profesionales registradas."}</Vacio></Tarjeta>}
       {d.empleados.map((e) => {
         const citas = d.citas.filter((c) => c.empleadoId === e.id && c.fecha.startsWith(mes) && c.estado !== "cancelada");
         const top = d.servicios.map((s) => ({ n: s.nombre, v: citas.filter((c) => c.servicioId === s.id).length })).filter((x) => x.v).sort((a, b) => b.v - a.v).slice(0, 3);
         const k = admin ? e.kpis : undefined;
         return (
           <Bloque key={e.id} titulo={<span className="flex items-center gap-3"><span className="h-3.5 w-3.5 shrink-0 rounded-full" style={{ background: e.color }} />{e.nombre}{!e.activo && <Etiqueta>Inactivo</Etiqueta>}</span>} desc={e.puesto}
-            extra={<div className="flex items-center gap-4">{k && <div className="sm:text-right"><p className="text-sm text-muted-foreground">Bono Ganado</p><p className="text-2xl font-bold text-primary">{pesos(k.bono)}</p><p className="text-xs text-muted-foreground">de {pesos(k.bonoMax)}</p></div>}
+            extra={<div className="flex flex-wrap items-center gap-3">{k && <div className="sm:text-right"><p className="text-sm text-muted-foreground">Bono Ganado</p><p className="text-2xl font-bold text-primary">{pesos(k.bono)}</p><p className="text-xs text-muted-foreground">de {pesos(k.bonoMax)}</p></div>}
+              {admin && <Boton variante="outline" tam="sm" aria-label={`Agenda y comisiones de ${e.nombre}`} onClick={() => setVer(e)}>Agenda y comisiones</Boton>}
               {admin && <Boton variante="outline" tam="sm" aria-label={`Editar KPIs de ${e.nombre}`} onClick={() => setKpi(e)}>KPIs</Boton>}
               {admin && <Boton variante="outline" tam="icon" aria-label={`Editar a ${e.nombre}`} onClick={() => setForm(e)}><Pencil className="h-4 w-4" /></Boton>}</div>}>
             <div className="grid gap-5 border-b pb-5 sm:grid-cols-2">
@@ -202,13 +205,14 @@ export function Empleados() {
             </div> : <p className="pt-5 text-center text-sm text-muted-foreground">{admin ? "No hay datos de KPIs para este período" : "Los KPIs solo los ve la administración."}</p>}
           </Bloque>);
       })}
-      {form && <Formulario titulo={editar ? "Editar empleado" : "Nuevo Empleado"} onCerrar={() => setForm(null)}
+      {form && <Formulario titulo={editar ? "Editar profesional" : "Nueva Profesional"} onCerrar={() => setForm(null)}
         inicial={editar ? { nombre: editar.nombre, puesto: editar.puesto, comision: String(editar.comision), color: editar.color, activo: editar.activo ? "si" : "no" } : { color: "#00748a", comision: "0", activo: "si" }}
         campos={[{ k: "nombre", label: "Nombre", ejemplo: "Nombre completo" }, { k: "puesto", label: "Puesto", ejemplo: "Ej. Estilista" }, { k: "comision", label: "Comisión (%)", tipo: "number", min: 0, max: 100, paso: "0.5" }, { k: "color", label: "Color en la agenda", tipo: "color" }, { k: "activo", label: "Estado", tipo: "select", opciones: [["si", "Activo, recibe citas"], ["no", "Inactivo, no recibe citas"]] }]}
         onGuardar={(v) => {
           const datos = { nombre: v.nombre, puesto: v.puesto, comision: Number(v.comision), color: v.color, activo: v.activo === "si" };
-          return cambiar((x) => ({ ...x, empleados: editar ? x.empleados.map((e) => (e.id === editar.id ? { ...e, ...datos } : e)) : [...x.empleados, { ...datos, id: nuevoId() }] }), editar ? "Empleado actualizado" : "Empleado agregado");
+          return cambiar((x) => ({ ...x, empleados: editar ? x.empleados.map((e) => (e.id === editar.id ? { ...e, ...datos } : e)) : [...x.empleados, { ...datos, id: nuevoId() }] }), editar ? "Profesional actualizada" : "Profesional agregada");
         }} />}
+      {ver && <PanelEnVentana yo={ver} onCerrar={() => setVer(null)} />}
       {kpi && <Formulario titulo={`KPIs de ${kpi.nombre}`} desc="Indicadores del período y bono. Solo los ve la administración." onCerrar={() => setKpi(null)}
         inicial={Object.fromEntries(KPIS.map(([k]) => [k, String(kpi.kpis?.[k] ?? 0)]))}
         campos={KPIS.map(([k, label]) => ({ k, label, tipo: "number" as const, min: 0, paso: "any" }))}
@@ -373,7 +377,7 @@ export function Contabilidad() {
   const ing = suma("ingreso"), egr = suma("egreso");
   return (
     <div className="space-y-6">
-      <Encabezado titulo="Contabilidad" desc="Registros financieros y movimientos"><Boton onClick={() => setForm(true)}><Plus className="h-4 w-4" />Nueva Transacción</Boton></Encabezado>
+      <Encabezado titulo="Cobros y pagos" desc="Contabilidad: lo que entra, lo que sale y tus costos"><Boton onClick={() => setForm(true)}><Plus className="h-4 w-4" />Registrar cobro o pago</Boton></Encabezado>
       <div className="grid gap-4 sm:grid-cols-3">
         <Cifra nombre="Ingresos del Mes" valor={pesos(ing)} icono={TrendingUp} nota="Incluye las citas finalizadas" />
         <Cifra nombre="Egresos del Mes" valor={pesos(egr)} icono={TrendingDown} nota="Gastos registrados" />
@@ -389,8 +393,8 @@ export function Contabilidad() {
           </div>);
       })}</div>{!d.movimientos.length && <Vacio>No hay transacciones registradas.</Vacio>}</Bloque>
       {borrar && <Confirmar titulo="¿Eliminar transacción?" texto={`${borrar.concepto}, por ${pesos(borrar.monto)}. Esta acción no se puede deshacer.`} onCerrar={() => setBorrar(null)} onSi={() => cambiar((x) => ({ ...x, movimientos: x.movimientos.filter((m) => m.id !== borrar.id) }), "Transacción eliminada")} />}
-      {form && <Formulario titulo="Nueva Transacción" inicial={{ fecha: hoy(), tipo: "ingreso" }} onCerrar={() => setForm(false)}
-        campos={[{ k: "tipo", label: "Tipo", tipo: "select", opciones: [["ingreso", "Ingreso"], ["egreso", "Egreso"]] }, { k: "concepto", label: "Concepto" }, { k: "monto", label: "Monto", tipo: "number", min: 0, paso: "0.01" }, { k: "fecha", label: "Fecha", tipo: "date" }]}
+      {form && <Formulario titulo="Registrar cobro o pago" inicial={{ fecha: hoy(), tipo: "ingreso" }} onCerrar={() => setForm(false)}
+        campos={[{ k: "tipo", label: "Tipo", tipo: "select", opciones: [["ingreso", "Cobro (ingreso)"], ["egreso", "Pago o costo (egreso)"]] }, { k: "concepto", label: "Concepto" }, { k: "monto", label: "Monto", tipo: "number", min: 0, paso: "0.01" }, { k: "fecha", label: "Fecha", tipo: "date" }]}
         onGuardar={(v) => cambiar((x) => ({ ...x, movimientos: [...x.movimientos, { id: nuevoId(), tipo: v.tipo as "ingreso", concepto: v.concepto, monto: Number(v.monto), fecha: v.fecha }] }), "Transacción guardada")} />}
     </div>
   );

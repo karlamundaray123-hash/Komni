@@ -1,29 +1,40 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
-import { BarChart3, Building2, Calendar, DollarSign, FileText, LayoutDashboard, KeyRound, LogOut, Megaphone, Menu, Package, Shield, ShoppingCart, Sparkles, TrendingUp, UserCircle, Users, type LucideIcon } from "lucide-react";
+import { BarChart3, Building2, Calendar, DollarSign, FileText, LayoutDashboard, KeyRound, LogOut, Megaphone, Menu, Package, Shield, ShoppingCart, Sparkles, TrendingUp, UserCircle, Users, Wallet, type LucideIcon } from "lucide-react";
 import { Ctx, diferencias, Falla, pedir, type Contexto, type Datos, type Respuesta, type Sesion } from "./datos";
 import { Logo } from "./logo";
 import { Boton, cx, Dialogo } from "./ui";
 import { Agenda, Clientes, Compras, Contabilidad, Dashboard, Empleados, Inventario, Marketing, Proveedores, Servicios } from "./paginas/gestion";
-import { Auditoria, MiPanel, Reportes, ROLES, Usuarios } from "./paginas/control";
+import { Auditoria, Comisiones, MiPanel, Reportes, ROLES, Usuarios } from "./paginas/control";
 import { CambiarClave, Entrada, Reservar } from "./paginas/publicas";
 
 type Rol = Sesion["rol"];
-const TODOS: Rol[] = ["admin", "staff"];
-const PAGINAS: { ruta: string; nombre: string; icono: LucideIcon; ver: ComponentType; roles: Rol[] }[] = [
-  { ruta: "inicio", nombre: "Dashboard", icono: LayoutDashboard, ver: Dashboard, roles: TODOS },
-  { ruta: "agenda", nombre: "Agenda", icono: Calendar, ver: Agenda, roles: TODOS },
-  { ruta: "clientes", nombre: "Clientes", icono: Users, ver: Clientes, roles: TODOS },
-  { ruta: "servicios", nombre: "Servicios", icono: Sparkles, ver: Servicios, roles: ["admin"] },
-  { ruta: "empleados", nombre: "Empleados", icono: TrendingUp, ver: Empleados, roles: TODOS },
-  { ruta: "inventario", nombre: "Inventario", icono: Package, ver: Inventario, roles: TODOS },
-  { ruta: "proveedores", nombre: "Proveedores", icono: Building2, ver: Proveedores, roles: TODOS },
-  { ruta: "compras", nombre: "Compras", icono: ShoppingCart, ver: Compras, roles: TODOS },
-  { ruta: "contabilidad", nombre: "Contabilidad", icono: DollarSign, ver: Contabilidad, roles: TODOS },
-  { ruta: "reportes", nombre: "Reportes", icono: BarChart3, ver: Reportes, roles: TODOS },
-  { ruta: "marketing", nombre: "Marketing", icono: Megaphone, ver: Marketing, roles: TODOS },
-  { ruta: "usuarios", nombre: "Usuarios", icono: Shield, ver: Usuarios, roles: ["admin"] },
-  { ruta: "auditoria", nombre: "Auditoría", icono: FileText, ver: Auditoria, roles: ["admin"] },
-  { ruta: "mi-panel", nombre: "Mi panel", icono: UserCircle, ver: MiPanel, roles: ["professional"] },
+const OFICINA: Rol[] = ["admin", "staff"], ADMIN: Rol[] = ["admin"];
+type Pagina = { ruta: string; nombre: string; icono: LucideIcon; ver: ComponentType; roles: Rol[] };
+/** El menú, por segmentos. `roles` dice quién ve cada página; el servidor aplica los mismos permisos a los datos. */
+const MENU: { segmento: string; paginas: Pagina[] }[] = [
+  { segmento: "Turnos", paginas: [
+    { ruta: "inicio", nombre: "Resumen del día", icono: LayoutDashboard, ver: Dashboard, roles: OFICINA },
+    { ruta: "agenda", nombre: "Agenda", icono: Calendar, ver: Agenda, roles: OFICINA },
+    { ruta: "servicios", nombre: "Servicios", icono: Sparkles, ver: Servicios, roles: ADMIN },
+  ] },
+  { segmento: "CRM", paginas: [
+    { ruta: "clientes", nombre: "Clientes", icono: Users, ver: Clientes, roles: OFICINA },
+    { ruta: "marketing", nombre: "Marketing", icono: Megaphone, ver: Marketing, roles: OFICINA },
+  ] },
+  { segmento: "ERP", paginas: [
+    { ruta: "contabilidad", nombre: "Cobros y pagos", icono: DollarSign, ver: Contabilidad, roles: OFICINA },
+    { ruta: "comisiones", nombre: "Comisiones", icono: Wallet, ver: Comisiones, roles: ADMIN },
+    { ruta: "inventario", nombre: "Inventario", icono: Package, ver: Inventario, roles: OFICINA },
+    { ruta: "compras", nombre: "Compras", icono: ShoppingCart, ver: Compras, roles: OFICINA },
+    { ruta: "proveedores", nombre: "Proveedores", icono: Building2, ver: Proveedores, roles: OFICINA },
+    { ruta: "reportes", nombre: "Reportes", icono: BarChart3, ver: Reportes, roles: OFICINA },
+  ] },
+  { segmento: "Configuraciones", paginas: [
+    { ruta: "mi-panel", nombre: "Mi agenda y comisiones", icono: UserCircle, ver: MiPanel, roles: ["professional"] },
+    { ruta: "usuarios", nombre: "Usuarios", icono: Shield, ver: Usuarios, roles: ADMIN },
+    { ruta: "empleados", nombre: "Profesionales", icono: TrendingUp, ver: Empleados, roles: ADMIN },
+    { ruta: "auditoria", nombre: "Auditoría", icono: FileText, ver: Auditoria, roles: ADMIN },
+  ] },
 ];
 const leerRuta = () => location.hash.slice(1);
 
@@ -95,12 +106,14 @@ export default function App() {
   };
   const alEntrar = async () => { await cargar(); if (["entrar", "clave"].includes(leerRuta())) location.hash = ultima.current?.sesion.rol === "professional" ? "mi-panel" : "inicio"; };
 
-  const permitidas = PAGINAS.filter((p) => sesion && p.roles.includes(sesion.rol));
+  const menuVisible = MENU.map((m) => ({ ...m, paginas: m.paginas.filter((p) => sesion && p.roles.includes(sesion.rol)) })).filter((m) => m.paginas.length);
+  const permitidas = menuVisible.flatMap((m) => m.paginas);
   const actual = permitidas.find((p) => p.ruta === ruta) ?? permitidas[0];
   const nav = (
-    <nav className="space-y-1" aria-label="Secciones">{permitidas.map((p) => (
+    <nav className="space-y-5" aria-label="Secciones">{menuVisible.map((m) => (
+      <div key={m.segmento} role="group" aria-label={m.segmento} className="space-y-0.5"><p className="px-4 pb-1 text-xs font-bold uppercase tracking-wider text-[#E6C766]">{m.segmento}</p>{m.paginas.map((p) => (
       <a key={p.ruta} href={`#${p.ruta}`} onClick={() => setMenu(false)} aria-current={p === actual ? "page" : undefined}
-        className={cx("flex items-center gap-3 rounded-xl px-4 py-2.5 font-medium transition-colors", p === actual ? "bg-accent text-accent-foreground" : "text-white/85 hover:bg-white/10 hover:text-white")}><p.icono className="h-5 w-5" />{p.nombre}</a>))}</nav>);
+        className={cx("flex items-center gap-3 rounded-xl px-4 py-2 font-medium transition-colors", p === actual ? "bg-accent text-accent-foreground" : "text-white/85 hover:bg-white/10 hover:text-white")}><p.icono className="h-5 w-5" />{p.nombre}</a>))}</div>))}</nav>);
 
   return (
     <>
