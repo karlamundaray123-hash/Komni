@@ -39,10 +39,14 @@ DATABASE_URL=postgres://... npm run migrar   # crea o actualiza las tablas
 DATABASE_URL=postgres://... npm run local    # http://localhost:3000
 ```
 
+### Datos de prueba
+
+`npm run prueba cargar` agrega una peluquería inventada (5 profesionales, servicios, clientas, turnos de diciembre de 2026 y enero de 2027, gastos y productos). Todo dice "(prueba)" y su id empieza con `demo-`. `npm run prueba quitar` lo borra junto y conserva lo propio.
+
 ## Estructura
 
 - `api/index.js`: entrada de la API en Vercel. `vercel.json` le manda todo lo que empieza con `/api/`.
-- `servidor/`: tablas y validación (`esquema.js`), cuentas y sesiones (`acceso.js`), permisos y reglas (`app.js`), preparación de la base (`migrar.js`).
+- `servidor/`: tablas y validación (`esquema.js`), cuentas y sesiones (`acceso.js`), permisos y reglas (`app.js`), preparación de la base (`migrar.js`), datos de prueba (`prueba.js`).
 - `src/datos.ts`: tipos y conexión de las pantallas con la API.
 - `src/ui.tsx`: botones, tarjetas, formularios y calendario.
 - `src/paginas/`: pantallas (`gestion`, `control`, `publicas`).

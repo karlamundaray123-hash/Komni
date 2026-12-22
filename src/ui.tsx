@@ -43,7 +43,7 @@ export const Encabezado = ({ titulo, desc, children }: { titulo: string; desc: s
 export const Cifra = ({ nombre, valor, nota, icono: I, tono }: { nombre: string; valor: ReactNode; nota?: ReactNode; icono?: LucideIcon; tono?: string }) => (
   <Tarjeta className="p-5 sm:p-6">
     <div className="flex items-start justify-between gap-2"><p className="text-sm font-medium text-muted-foreground">{nombre}</p>{I && <span className="-mr-1 -mt-1 rounded-md bg-accent/20 p-2 text-primary"><I className="h-4 w-4" aria-hidden /></span>}</div>
-    <p className="mt-2 text-3xl font-bold tracking-tight text-primary">{valor}</p>
+    <p className={cx("mt-2 font-bold tracking-tight text-primary", String(valor).length > 8 ? "text-xl sm:text-3xl" : "text-3xl")}>{valor}</p>
     {nota && <p className={cx("text-xs", tono ?? "text-muted-foreground")}>{nota}</p>}
   </Tarjeta>
 );

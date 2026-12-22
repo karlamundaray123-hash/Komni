@@ -51,7 +51,7 @@ export const mesActual = () => hoy().slice(0, 7);
 export const fechaTexto = (s: string, o: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", year: "numeric" }) =>
   aFecha(s).toLocaleDateString("es-MX", o);
 export const mesTexto = (mes: string) => fechaTexto(`${mes}-01`, { month: "long", year: "numeric" });
-export const pesos = (n: number) => `$${n.toLocaleString("es-MX", { maximumFractionDigits: 2 })}`;
+export const pesos = (n: number) => `$${n.toLocaleString("es-AR", { maximumFractionDigits: 2 })}`;
 export const nuevoId = () => crypto.randomUUID();
 export const minutos = (h: string) => { const [a, b] = h.split(":").map(Number); return a * 60 + b; };
 

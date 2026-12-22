@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "migrar": "node servidor/migrar.js",
-    "local": "node servidor/local.js"
+    "local": "node servidor/local.js",
+    "prueba": "node servidor/prueba.js"
   },
   "dependencies": {
     "@fontsource-variable/figtree": "^5.3.1",
