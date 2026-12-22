@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
-import { BarChart3, Building2, Calendar, DollarSign, FileText, LayoutDashboard, LogOut, Megaphone, Menu, Package, RotateCcw, Shield, ShoppingCart, TrendingUp, UserCircle, Users, type LucideIcon } from "lucide-react";
-import { cargar, Ctx, ejemplos, guardar, nuevoId, type Contexto, type Datos, type Sesion } from "./datos";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
+import { BarChart3, Building2, Calendar, DollarSign, FileText, LayoutDashboard, KeyRound, LogOut, Megaphone, Menu, Package, Shield, ShoppingCart, Sparkles, TrendingUp, UserCircle, Users, type LucideIcon } from "lucide-react";
+import { Ctx, diferencias, Falla, pedir, type Contexto, type Datos, type Respuesta, type Sesion } from "./datos";
 import { Logo } from "./logo";
-import { Boton, Confirmar, cx, Dialogo } from "./ui";
-import { Agenda, Clientes, Compras, Contabilidad, Dashboard, Empleados, Inventario, Marketing, Proveedores } from "./paginas/gestion";
+import { Boton, cx, Dialogo } from "./ui";
+import { Agenda, Clientes, Compras, Contabilidad, Dashboard, Empleados, Inventario, Marketing, Proveedores, Servicios } from "./paginas/gestion";
 import { Auditoria, MiPanel, Reportes, ROLES, Usuarios } from "./paginas/control";
-import { Entrada, Reservar } from "./paginas/publicas";
+import { CambiarClave, Entrada, Reservar } from "./paginas/publicas";
 
 type Rol = Sesion["rol"];
 const TODOS: Rol[] = ["admin", "staff"];
@@ -13,6 +13,7 @@ const PAGINAS: { ruta: string; nombre: string; icono: LucideIcon; ver: Component
   { ruta: "inicio", nombre: "Dashboard", icono: LayoutDashboard, ver: Dashboard, roles: TODOS },
   { ruta: "agenda", nombre: "Agenda", icono: Calendar, ver: Agenda, roles: TODOS },
   { ruta: "clientes", nombre: "Clientes", icono: Users, ver: Clientes, roles: TODOS },
+  { ruta: "servicios", nombre: "Servicios", icono: Sparkles, ver: Servicios, roles: ["admin"] },
   { ruta: "empleados", nombre: "Empleados", icono: TrendingUp, ver: Empleados, roles: TODOS },
   { ruta: "inventario", nombre: "Inventario", icono: Package, ver: Inventario, roles: TODOS },
   { ruta: "proveedores", nombre: "Proveedores", icono: Building2, ver: Proveedores, roles: TODOS },
@@ -24,40 +25,75 @@ const PAGINAS: { ruta: string; nombre: string; icono: LucideIcon; ver: Component
   { ruta: "auditoria", nombre: "Auditoría", icono: FileText, ver: Auditoria, roles: ["admin"] },
   { ruta: "mi-panel", nombre: "Mi panel", icono: UserCircle, ver: MiPanel, roles: ["professional"] },
 ];
-const CLAVE = "komni-sesion-v1";
-const leerSesion = (): Sesion | null => { try { return JSON.parse(localStorage.getItem(CLAVE) ?? "null"); } catch { return null; } };
 const leerRuta = () => location.hash.slice(1);
 
 export default function App() {
-  const [d, setD] = useState<Datos>(cargar);
-  const [sesion, setSesion] = useState<Sesion | null>(leerSesion);
+  const [r, setR] = useState<Respuesta | null>(null);
+  const [cargando, setCargando] = useState(true);
+  const [problema, setProblema] = useState("");
   const [ruta, setRuta] = useState(leerRuta);
   const [aviso, setAviso] = useState("");
   const [menu, setMenu] = useState(false);
-  const [restaurar, setRestaurar] = useState(false);
   const reloj = useRef(0);
+  // Los guardados van uno detrás de otro, siempre sobre los datos más recientes.
+  const ultima = useRef<Respuesta | null>(null), cola = useRef<Promise<unknown>>(Promise.resolve()), pendientes = useRef(0);
+  const poner = useCallback((x: Respuesta | null) => { ultima.current = x; setR(x); }, []);
 
-  useEffect(() => guardar(d), [d]);
-  useEffect(() => { try { localStorage.setItem(CLAVE, JSON.stringify(sesion)); } catch { /* sin almacenamiento */ } }, [sesion]);
+  const avisar = useCallback((t: string) => { setAviso(t); clearTimeout(reloj.current); reloj.current = window.setTimeout(() => setAviso(""), 3500); }, []);
+  const cargar = useCallback(async () => {
+    try { poner(await pedir<Respuesta>("datos")); setProblema(""); }
+    catch (e) { if (e instanceof Falla && e.estado === 401) { poner(null); setProblema(""); } else setProblema((e as Error).message); }
+    setCargando(false);
+  }, [poner]);
+
   useEffect(() => {
+    try { localStorage.removeItem("komni-datos-v1"); localStorage.removeItem("komni-sesion-v1"); } catch { /* restos de la demostración */ }
+    cargar();
     const f = () => { setRuta(leerRuta()); setMenu(false); scrollTo(0, 0); };
     addEventListener("hashchange", f);
     return () => removeEventListener("hashchange", f);
-  }, []);
+  }, [cargar]);
+  // Trae lo nuevo (por ejemplo, reservas en línea) al volver a la pestaña y cada minuto.
+  useEffect(() => {
+    const f = () => {
+      const antes = ultima.current;
+      if (!antes || document.hidden || pendientes.current) return;
+      pedir<Respuesta>("datos").then((x) => { if (ultima.current === antes && !pendientes.current) poner(x); })
+        .catch((e) => { if (e instanceof Falla && e.estado === 401 && ultima.current === antes) poner(null); });
+    };
+    const t = setInterval(f, 60000);
+    document.addEventListener("visibilitychange", f);
+    return () => { clearInterval(t); document.removeEventListener("visibilitychange", f); };
+  }, [poner]);
 
-  const avisar = useCallback((t: string) => { setAviso(t); clearTimeout(reloj.current); reloj.current = window.setTimeout(() => setAviso(""), 3500); }, []);
-  const anotar = useCallback((email: string, accion: string, tipo: string, detalle: string) =>
-    setD((x) => ({ ...x, registros: [{ id: nuevoId(), fecha: new Date().toISOString(), usuario: email, accion, tipo, detalle }, ...x.registros].slice(0, 100) })), []);
-  const email = d.usuarios.find((u) => u.id === sesion?.usuarioId)?.email ?? "";
-  const ctx = useMemo<Contexto>(() => ({ d, sesion, cambiar: setD, avisar, registrar: (a, t, x) => anotar(email, a, t, x) }), [d, sesion, email, avisar, anotar]);
-
-  const entrar = (rol: Rol) => {
-    const u = d.usuarios.find((x) => x.rol === rol && (rol !== "professional" || x.empleadoId)) ?? d.usuarios.find((x) => x.rol === rol);
-    if (!u) return avisar("No hay usuarios con ese perfil.");
-    setSesion({ rol, usuarioId: u.id }); anotar(u.email, "Inicio de Sesión", "acceso", "");
-    location.hash = rol === "professional" ? "mi-panel" : "inicio";
+  const enviar = useCallback((ruta: string, cuerpo: (d: Datos) => unknown, exito: string): Promise<string | void> => {
+    const paso = async () => {
+      if (!ultima.current) return "Tu sesión terminó. Vuelve a entrar.";
+      try {
+        const c = cuerpo(ultima.current.datos) as object;
+        if (Object.keys(c).length) poner(await pedir<Respuesta>(ruta, c));
+        avisar(exito);
+      } catch (e) {
+        if (e instanceof Falla && e.estado === 401) poner(null); else if (e instanceof Falla && e.estado === 409) await cargar();
+        return (e as Error).message;
+      }
+    };
+    pendientes.current++;
+    const p = cola.current.then(paso).finally(() => { pendientes.current--; });
+    cola.current = p;
+    return p;
+  }, [avisar, cargar, poner]);
+  const ctx = useMemo<Contexto | null>(() => r && {
+    d: r.datos, sesion: r.sesion, avisar,
+    cambiar: (f, exito) => enviar("cambios", (d) => diferencias(d, f(d)), exito),
+    cuenta: (x, exito) => enviar("usuarios", () => x, exito),
+  }, [r, avisar, enviar]);
+  const sesion = r?.sesion;
+  const salir = async () => {
+    try { await pedir("auth/sign-out", {}); } catch (e) { return avisar((e as Error).message); }
+    poner(null); location.hash = "entrar";
   };
-  const salir = () => { anotar(email, "Cierre de Sesión", "acceso", ""); setSesion(null); location.hash = "entrar"; };
+  const alEntrar = async () => { await cargar(); if (["entrar", "clave"].includes(leerRuta())) location.hash = ultima.current?.sesion.rol === "professional" ? "mi-panel" : "inicio"; };
 
   const permitidas = PAGINAS.filter((p) => sesion && p.roles.includes(sesion.rol));
   const actual = permitidas.find((p) => p.ruta === ruta) ?? permitidas[0];
@@ -67,8 +103,11 @@ export default function App() {
         className={cx("flex items-center gap-3 rounded-xl px-4 py-2.5 font-medium transition-colors", p === actual ? "bg-accent text-accent-foreground" : "text-white/85 hover:bg-white/10 hover:text-white")}><p.icono className="h-5 w-5" />{p.nombre}</a>))}</nav>);
 
   return (
-    <Ctx.Provider value={ctx}>
-      {ruta === "reservar" ? <Reservar /> : !sesion || ruta === "entrar" ? <Entrada onEntrar={entrar} /> : (
+    <>
+      {ruta === "reservar" ? <Reservar /> : cargando ? <Espera>Cargando...</Espera>
+        : !ctx || !sesion ? (problema ? <Espera><span role="alert">{problema}</span><Boton className="mt-4" onClick={() => { setCargando(true); cargar(); }}>Reintentar</Boton></Espera> : <Entrada onEntrar={alEntrar} />)
+        : sesion.debeCambiar || ruta === "clave" ? <CambiarClave obligatorio={sesion.debeCambiar} onListo={async () => { await alEntrar(); avisar("Contraseña guardada"); }} onSalir={sesion.debeCambiar ? salir : () => { location.hash = "inicio"; }} /> : (
+        <Ctx.Provider value={ctx}>
         <div className="min-h-screen lg:pl-64">
           <aside className="sobre-marca fixed inset-y-0 left-0 hidden w-64 flex-col bg-primary text-white lg:flex">
             <div className="px-6 pb-5 pt-7"><Logo className="h-9 w-auto" /><p className="mt-3 whitespace-nowrap text-[13px] text-white/85">Conecta tu estética con el futuro</p></div>
@@ -80,9 +119,10 @@ export default function App() {
                 <Boton variante="ghost" tam="icon" className="-ml-2 hover:bg-white/10" aria-label="Abrir menú" onClick={() => setMenu(true)}><Menu className="h-6 w-6" /></Boton>
                 <Logo className="h-6 w-auto" />
               </div>
-              <p className="hidden text-sm text-muted-foreground lg:block">Perfil: <span className="font-semibold text-foreground">{ROLES[sesion.rol].t}</span></p>
+              <p className="hidden text-sm text-muted-foreground lg:block">{sesion.email} · <span className="font-semibold text-foreground">{ROLES[sesion.rol].t}</span></p>
               <div className="flex items-center gap-1 sm:gap-2">
-                <a href="#reservar" className="whitespace-nowrap rounded-md px-2 py-2 text-sm font-medium hover:bg-white/10 lg:text-primary lg:hover:bg-secondary">Reservas en línea</a>
+                <a href="#reservar" target="_blank" rel="noopener" className="whitespace-nowrap rounded-md px-2 py-2 text-sm font-medium hover:bg-white/10 lg:text-primary lg:hover:bg-secondary">Reservas en línea</a>
+                <a href="#clave" aria-label="Cambiar contraseña" title="Cambiar contraseña" className="hidden h-10 w-10 items-center justify-center rounded-md hover:bg-white/10 sm:inline-flex lg:hover:bg-secondary"><KeyRound className="h-5 w-5" /></a>
                 <Boton variante="ghost" tam="icon" className="hover:bg-white/10 lg:hover:bg-secondary" aria-label="Cerrar sesión" title="Cerrar sesión" onClick={salir}><LogOut className="h-5 w-5" /></Boton>
               </div>
             </div>
@@ -90,17 +130,15 @@ export default function App() {
           <div className="mx-auto max-w-6xl">
             <main className="min-w-0 p-4 sm:p-6 lg:p-8">
               {actual && <actual.ver key={actual.ruta} />}
-              <footer className="mt-10 flex flex-wrap items-center justify-between gap-3 border-t pt-4 text-sm text-muted-foreground">
-                <span>Demostración con datos de ejemplo. Lo que cambies se guarda solo en este navegador.</span>
-                <Boton variante="ghost" tam="sm" onClick={() => setRestaurar(true)}><RotateCcw className="h-4 w-4" />Restaurar ejemplos</Boton>
-              </footer>
             </main>
           </div>
-          {restaurar && <Confirmar titulo="¿Restaurar los datos de ejemplo?" texto="Se eliminará todo lo que hayas agregado o cambiado en este navegador." onCerrar={() => setRestaurar(false)} onSi={() => { setD(ejemplos()); avisar("Se restauraron los datos de ejemplo"); }} />}
-          {menu && <Dialogo titulo="Menú" desc="Conecta tu estética con el futuro" ancho="sobre-marca max-w-xs !bg-primary !text-white [&_h2+p]:!text-white/85 [&_button:hover]:bg-white/10" onCerrar={() => setMenu(false)}>{nav}</Dialogo>}
+          {menu && <Dialogo titulo="Menú" desc="Conecta tu estética con el futuro" ancho="sobre-marca max-w-xs !bg-primary !text-white [&_h2+p]:!text-white/85 [&_button:hover]:bg-white/10" onCerrar={() => setMenu(false)}>{nav}<a href="#clave" className="mt-3 flex items-center gap-3 border-t border-white/20 px-4 pt-4 font-medium text-white/85"><KeyRound className="h-5 w-5" />Cambiar contraseña</a></Dialogo>}
         </div>
+        </Ctx.Provider>
       )}
       <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-4 bottom-4 z-50 flex justify-center sm:justify-end">{aviso && <p className="rounded-lg bg-foreground px-4 py-3 text-sm font-medium text-white shadow-lg">{aviso}</p>}</div>
-    </Ctx.Provider>
+    </>
   );
 }
+
+const Espera = ({ children }: { children: ReactNode }) => <main className="flex min-h-screen flex-col items-center justify-center p-6 text-center text-muted-foreground"><Logo className="mb-6 h-10 w-auto text-primary" />{children}</main>;

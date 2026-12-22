@@ -1,29 +1,46 @@
 # Komni
 
-Gestión inteligente para tu estética: agenda, clientes, empleados, inventario, proveedores, compras, contabilidad, reportes, marketing, usuarios, auditoría, panel de profesional y reservas en línea.
+Gestión inteligente para tu estética: agenda, clientes, servicios, empleados, inventario, proveedores, compras, contabilidad, reportes, marketing, usuarios, auditoría, panel de profesional y reservas en línea.
 
-## Estado
+- Los datos se guardan en una base PostgreSQL (Neon, conectada desde Vercel).
+- Se entra con correo y contraseña. No hay registro abierto: las cuentas las crea la administración en **Usuarios**.
+- No envía correos ni está conectado a redes sociales.
 
-Primera versión, reconstruida a partir del sitio público original. **Es una demostración**:
+## Quién ve qué
 
-- Los datos son de ejemplo y los cambios se guardan solo en el navegador de cada persona.
-- No hay inicio de sesión real: los perfiles de entrada muestran qué vería cada rol, pero no protegen información.
-- No envía correos ni está conectada a redes sociales.
+| Rol | Acceso |
+| --- | --- |
+| Administrador | Todo |
+| Empleado | Todo menos servicios, usuarios, auditoría, KPIs y comisiones |
+| Profesional | Solo sus turnos y comisiones, sin contacto ni notas de las clientas |
+| Sin cuenta | Reservar en línea: servicios, profesionales y horarios libres |
 
-No captures datos reales de clientas hasta conectar una base de datos y un inicio de sesión.
+Los permisos se revisan en el servidor (`servidor/app.js`), no solo en la pantalla.
+
+## Configuración en Vercel
+
+| Variable | Para qué |
+| --- | --- |
+| `DATABASE_URL` | Conexión a la base. La pone la integración de Neon. |
+| `CODIGO_ACTIVACION_SHA256` | Huella SHA-256 del código que permite crear la primera cuenta. Deja de servir cuando ya existe una. |
+| `ZONA_HORARIA` | Opcional. Por defecto, `America/Argentina/Buenos_Aires`. |
+
+Nunca guardes claves en este repositorio: es público.
 
 ## Uso
 
 ```bash
 npm install
-npm run dev      # desarrollo
-npm run build    # genera dist/index.html
+npm run build                          # genera dist/index.html
+DATABASE_URL=postgres://... npm run migrar   # crea o actualiza las tablas
+DATABASE_URL=postgres://... npm run local    # http://localhost:3000
 ```
 
 ## Estructura
 
-- `src/datos.ts`: tipos, datos de ejemplo y guardado. Es el punto donde se conecta una base de datos.
+- `api/index.js`: entrada de la API en Vercel. `vercel.json` le manda todo lo que empieza con `/api/`.
+- `servidor/`: tablas y validación (`esquema.js`), cuentas y sesiones (`acceso.js`), permisos y reglas (`app.js`), preparación de la base (`migrar.js`).
+- `src/datos.ts`: tipos y conexión de las pantallas con la API.
 - `src/ui.tsx`: botones, tarjetas, formularios y calendario.
 - `src/paginas/`: pantallas (`gestion`, `control`, `publicas`).
-- `src/index.css`: colores y tipografía de marca (el color principal se cambia en `--primary`).
-- `src/logo.tsx`: logotipo y símbolo.
+- `src/index.css` y `src/logo.tsx`: marca.

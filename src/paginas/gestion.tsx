@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Calendar, Clock, DollarSign, Facebook, Instagram, Mail, MapPin, Music2, Package, Pencil, Phone, Plus, Search, Trash2, TrendingDown, TrendingUp, Truck, Users, CheckCircle2, AlertTriangle, XCircle } from "lucide-react";
-import { cambiarEstado, estaLibre, fechaTexto, HORARIOS, hoy, mesActual, nuevoId, pesos, sumarDias, sumarMeses, useKomni, type Cita, type Cliente, type Empleado, type EstadoCita, type EstadoOrden, type Orden, type Plataforma, type Producto, type Proveedor } from "../datos";
+import { cambiarEstado, estaLibre, fechaTexto, HORARIOS, hoy, mesActual, nuevoId, pesos, sumarDias, sumarMeses, useKomni, type Cita, type Cliente, type Empleado, type Campana, type Movimiento, type Servicio, type Kpis, type EstadoCita, type EstadoOrden, type Orden, type Plataforma, type Producto, type Proveedor } from "../datos";
 import { Bloque, Boton, Calendario, Cifra, claseCampo, Confirmar, cx, Dialogo, Encabezado, Etiqueta, Formulario, mayus, Progreso, Tarjeta, TONO_CITA, Vacio, type Tono } from "../ui";
 
 const fila = "flex flex-wrap items-center justify-between gap-4 rounded-lg border p-4 transition-colors hover:bg-secondary/60";
@@ -67,9 +67,7 @@ export function Agenda() {
                   <select aria-label={`Estado de la cita de ${cli?.nombre}`} value={c.estado} className={cx(claseCampo, "h-9")}
                     onChange={(ev) => {
                       const nuevo = ev.target.value as EstadoCita;
-                      const dur = d.servicios.find((s) => s.id === c.servicioId)?.duracion ?? 30;
-                      if (c.estado === "cancelada" && !estaLibre(d, c.empleadoId, c.fecha, c.hora, dur, c.id)) return avisar("Ese horario ya lo ocupa otra cita.");
-                      cambiar((x) => cambiarEstado(x, c.id, nuevo)); avisar(`Cita ${nuevo}`);
+                      cambiar((x) => cambiarEstado(x, c.id, nuevo), `Cita ${nuevo}`).then((e) => e && avisar(e));
                     }}>
                     {ESTADOS.map((x) => <option key={x} value={x}>{mayus(x)}</option>)}
                   </select>
@@ -80,23 +78,23 @@ export function Agenda() {
         </Bloque>
       </div>
       {form && <Formulario titulo={editar ? "Editar cita" : "Nueva Cita"} boton={editar ? "Guardar cambios" : "Guardar cita"} onCerrar={() => setForm(null)}
-        inicial={editar ? { ...editar } : { fecha: dia, empleadoId: emp, hora: "" }}
+        inicial={editar ? { ...editar, duracion: "", precio: "" } : { fecha: dia, empleadoId: emp, hora: "" }}
         campos={[
-          { k: "clienteId", label: "Cliente", tipo: "select", opciones: d.clientes.map((c) => [c.id, c.nombre]) },
-          { k: "servicioId", label: "Servicio", tipo: "select", opciones: d.servicios.map((s) => [s.id, `${s.nombre} · ${s.duracion} min · ${pesos(s.precio)}`]) },
-          { k: "empleadoId", label: "Profesional", tipo: "select", opciones: d.empleados.map((e) => [e.id, `${e.nombre} · ${e.puesto}`]) },
+          { k: "clienteId", label: "Cliente", tipo: "select", opciones: [...d.clientes].sort((a, b) => a.nombre.localeCompare(b.nombre)).map((c) => [c.id, c.nombre]) },
+          { k: "servicioId", label: "Servicio", tipo: "select", opciones: d.servicios.filter((s) => s.activo || s.id === editar?.servicioId).map((s) => [s.id, `${s.nombre} · ${s.duracion} min · ${pesos(s.precio)}`]) },
+          { k: "empleadoId", label: "Profesional", tipo: "select", opciones: d.empleados.filter((e) => e.activo || e.id === editar?.empleadoId).map((e) => [e.id, `${e.nombre} · ${e.puesto}`]) },
           { k: "fecha", label: "Fecha", tipo: "date" },
           { k: "hora", label: "Hora", tipo: "select", opciones: HORARIOS.map((h) => [h, h]) },
           { k: "notas", label: "Notas", tipo: "textarea", opcional: true },
         ]}
         onGuardar={(v) => {
           const s = d.servicios.find((x) => x.id === v.servicioId)!;
-          if (editar?.estado !== "cancelada" && !estaLibre(d, v.empleadoId, v.fecha, v.hora, s.duracion, editar?.id)) return `${nombre(d.empleados, v.empleadoId)} ya tiene una cita a esa hora. Elige otro horario.`;
-          const datos = { clienteId: v.clienteId, servicioId: v.servicioId, empleadoId: v.empleadoId, fecha: v.fecha, hora: v.hora, notas: v.notas };
-          cambiar((x) => editar
+          if (editar?.estado !== "cancelada" && !estaLibre(d, v.empleadoId, v.fecha, v.hora, editar?.servicioId === s.id ? editar.duracion : s.duracion, editar?.id)) return `${nombre(d.empleados, v.empleadoId)} ya tiene una cita a esa hora. Elige otro horario.`;
+          const datos = { clienteId: v.clienteId, servicioId: v.servicioId, empleadoId: v.empleadoId, fecha: v.fecha, hora: v.hora, notas: v.notas, ...(editar?.servicioId === s.id ? { duracion: editar.duracion, precio: editar.precio } : { duracion: s.duracion, precio: s.precio }) };
+          setDia(v.fecha);
+          return cambiar((x) => editar
             ? cambiarEstado({ ...x, citas: x.citas.map((c) => (c.id === editar.id ? { ...c, ...datos } : c)) }, editar.id, editar.estado)
-            : { ...x, citas: [...x.citas, { ...datos, id: nuevoId(), estado: "programada", origen: "manual" }] });
-          setDia(v.fecha); avisar(editar ? "Cita actualizada" : "Cita guardada");
+            : { ...x, citas: [...x.citas, { ...datos, id: nuevoId(), estado: "programada", origen: "manual" }] }, editar ? "Cita actualizada" : "Cita guardada");
         }} />}
     </div>
   );
@@ -104,7 +102,7 @@ export function Agenda() {
 
 /* ================= Clientes ================= */
 export function Clientes() {
-  const { d, cambiar, avisar } = useKomni();
+  const { d, cambiar } = useKomni();
   const [q, setQ] = useState("");
   const [form, setForm] = useState<Cliente | "nuevo" | null>(null);
   const [borrar, setBorrar] = useState<Cliente | null>(null);
@@ -138,11 +136,10 @@ export function Clientes() {
         ]}
         onGuardar={(v) => {
           const datos = { nombre: v.nombre, email: v.email, telefono: v.telefono, notas: v.notas };
-          cambiar((x) => ({ ...x, clientes: editar ? x.clientes.map((c) => (c.id === editar.id ? { ...c, ...datos } : c)) : [{ ...datos, id: nuevoId(), creado: hoy() }, ...x.clientes] }));
-          avisar(editar ? "Cliente actualizado exitosamente" : "Cliente creado exitosamente");
+          return cambiar((x) => ({ ...x, clientes: editar ? x.clientes.map((c) => (c.id === editar.id ? { ...c, ...datos } : c)) : [{ ...datos, id: nuevoId(), creado: hoy() }, ...x.clientes] }), editar ? "Cliente actualizado exitosamente" : "Cliente creado exitosamente");
         }} />}
       {borrar && <Confirmar titulo="¿Eliminar cliente?" texto={`${borrar.nombre} y sus citas se eliminarán. Esta acción no se puede deshacer.`} onCerrar={() => setBorrar(null)}
-        onSi={() => { cambiar((x) => ({ ...x, clientes: x.clientes.filter((c) => c.id !== borrar.id), citas: x.citas.filter((c) => c.clienteId !== borrar.id) })); avisar("Cliente eliminado exitosamente"); }} />}
+        onSi={() => cambiar((x) => ({ ...x, clientes: x.clientes.filter((c) => c.id !== borrar.id), citas: x.citas.filter((c) => c.clienteId !== borrar.id) }), "Cliente eliminado exitosamente")} />}
       {ver && <Historial cliente={ver} onCerrar={() => setVer(null)} />}
     </div>
   );
@@ -175,21 +172,24 @@ function Historial({ cliente, onCerrar }: { cliente: Cliente; onCerrar: () => vo
 
 /* ================= Empleados ================= */
 export function Empleados() {
-  const { d, cambiar, avisar, sesion } = useKomni();
+  const { d, cambiar, sesion } = useKomni();
   const [form, setForm] = useState<Empleado | "nuevo" | null>(null);
+  const [kpi, setKpi] = useState<Empleado | null>(null);
   const editar = form && form !== "nuevo" ? form : null;
   const admin = sesion?.rol === "admin", mes = mesActual();
   const pct = (a: number, b: number) => (b ? Math.min(100, Math.round((a / b) * 100)) : 0);
   return (
     <div className="space-y-6">
       <Encabezado titulo="Empleados" desc="Gestiona tu equipo de trabajo y seguimiento de KPIs">{admin && <Boton onClick={() => setForm("nuevo")}><Plus className="h-4 w-4" />Nuevo Empleado</Boton>}</Encabezado>
+      {!d.empleados.length && <Tarjeta><Vacio>{admin ? "Agrega a tu equipo para poder agendar citas y recibir reservas en línea." : "No hay empleados registrados."}</Vacio></Tarjeta>}
       {d.empleados.map((e) => {
         const citas = d.citas.filter((c) => c.empleadoId === e.id && c.fecha.startsWith(mes) && c.estado !== "cancelada");
         const top = d.servicios.map((s) => ({ n: s.nombre, v: citas.filter((c) => c.servicioId === s.id).length })).filter((x) => x.v).sort((a, b) => b.v - a.v).slice(0, 3);
         const k = admin ? e.kpis : undefined;
         return (
-          <Bloque key={e.id} titulo={<span className="flex items-center gap-3"><span className="h-3.5 w-3.5 shrink-0 rounded-full" style={{ background: e.color }} />{e.nombre}</span>} desc={e.puesto}
+          <Bloque key={e.id} titulo={<span className="flex items-center gap-3"><span className="h-3.5 w-3.5 shrink-0 rounded-full" style={{ background: e.color }} />{e.nombre}{!e.activo && <Etiqueta>Inactivo</Etiqueta>}</span>} desc={e.puesto}
             extra={<div className="flex items-center gap-4">{k && <div className="sm:text-right"><p className="text-sm text-muted-foreground">Bono Ganado</p><p className="text-2xl font-bold text-primary">{pesos(k.bono)}</p><p className="text-xs text-muted-foreground">de {pesos(k.bonoMax)}</p></div>}
+              {admin && <Boton variante="outline" tam="sm" aria-label={`Editar KPIs de ${e.nombre}`} onClick={() => setKpi(e)}>KPIs</Boton>}
               {admin && <Boton variante="outline" tam="icon" aria-label={`Editar a ${e.nombre}`} onClick={() => setForm(e)}><Pencil className="h-4 w-4" /></Boton>}</div>}>
             <div className="grid gap-5 border-b pb-5 sm:grid-cols-2">
               <div><p className="text-sm font-medium">Total de Reservas del Mes</p><p className="mt-1 text-3xl font-bold text-primary">{citas.length}</p></div>
@@ -203,12 +203,43 @@ export function Empleados() {
           </Bloque>);
       })}
       {form && <Formulario titulo={editar ? "Editar empleado" : "Nuevo Empleado"} onCerrar={() => setForm(null)}
-        inicial={editar ? { nombre: editar.nombre, puesto: editar.puesto, comision: String(editar.comision), color: editar.color } : { color: "#00748a", comision: "0" }}
-        campos={[{ k: "nombre", label: "Nombre", ejemplo: "Nombre completo" }, { k: "puesto", label: "Puesto", ejemplo: "Ej. Estilista" }, { k: "comision", label: "Comisión (%)", tipo: "number", min: 0, max: 100, paso: "0.5" }, { k: "color", label: "Color en la agenda", tipo: "color" }]}
+        inicial={editar ? { nombre: editar.nombre, puesto: editar.puesto, comision: String(editar.comision), color: editar.color, activo: editar.activo ? "si" : "no" } : { color: "#00748a", comision: "0", activo: "si" }}
+        campos={[{ k: "nombre", label: "Nombre", ejemplo: "Nombre completo" }, { k: "puesto", label: "Puesto", ejemplo: "Ej. Estilista" }, { k: "comision", label: "Comisión (%)", tipo: "number", min: 0, max: 100, paso: "0.5" }, { k: "color", label: "Color en la agenda", tipo: "color" }, { k: "activo", label: "Estado", tipo: "select", opciones: [["si", "Activo, recibe citas"], ["no", "Inactivo, no recibe citas"]] }]}
         onGuardar={(v) => {
-          const datos = { nombre: v.nombre, puesto: v.puesto, comision: Number(v.comision), color: v.color };
-          cambiar((x) => ({ ...x, empleados: editar ? x.empleados.map((e) => (e.id === editar.id ? { ...e, ...datos } : e)) : [...x.empleados, { ...datos, id: nuevoId() }] }));
-          avisar(editar ? "Empleado actualizado" : "Empleado agregado");
+          const datos = { nombre: v.nombre, puesto: v.puesto, comision: Number(v.comision), color: v.color, activo: v.activo === "si" };
+          return cambiar((x) => ({ ...x, empleados: editar ? x.empleados.map((e) => (e.id === editar.id ? { ...e, ...datos } : e)) : [...x.empleados, { ...datos, id: nuevoId() }] }), editar ? "Empleado actualizado" : "Empleado agregado");
+        }} />}
+      {kpi && <Formulario titulo={`KPIs de ${kpi.nombre}`} desc="Indicadores del período y bono. Solo los ve la administración." onCerrar={() => setKpi(null)}
+        inicial={Object.fromEntries(KPIS.map(([k]) => [k, String(kpi.kpis?.[k] ?? 0)]))}
+        campos={KPIS.map(([k, label]) => ({ k, label, tipo: "number" as const, min: 0, paso: "any" }))}
+        onGuardar={(v) => cambiar((x) => ({ ...x, empleados: x.empleados.map((e) => (e.id === kpi.id ? { ...e, kpis: Object.fromEntries(KPIS.map(([k]) => [k, Number(v[k])])) as unknown as Kpis } : e)) }), "KPIs actualizados")} />}
+    </div>
+  );
+}
+
+const KPIS: [keyof Kpis, string][] = [["asistencia", "Días de asistencia"], ["asistenciaObj", "Meta de días"], ["conciliacion", "Conciliación de clientas"], ["conciliacionObj", "Meta de conciliación"], ["nuevos", "Nuevos servicios aplicados"], ["nuevosObj", "Meta de nuevos servicios"], ["venta", "Venta de productos"], ["ventaObj", "Meta de venta"], ["bono", "Bono ganado"], ["bonoMax", "Bono máximo"]];
+
+/* ================= Servicios ================= */
+export function Servicios() {
+  const { d, cambiar } = useKomni();
+  const [form, setForm] = useState<Servicio | "nuevo" | null>(null);
+  const editar = form && form !== "nuevo" ? form : null;
+  return (
+    <div className="space-y-6">
+      <Encabezado titulo="Servicios" desc="Lo que ofreces, cuánto dura y cuánto cuesta"><Boton onClick={() => setForm("nuevo")}><Plus className="h-4 w-4" />Nuevo Servicio</Boton></Encabezado>
+      <Bloque titulo="Lista de Servicios" desc="Los servicios activos aparecen en la página de reservas en línea.">
+        <div className="space-y-3">{d.servicios.map((s) => (
+          <div key={s.id} className={fila}>
+            <div className="min-w-0"><p className="flex flex-wrap items-center gap-2 font-medium">{s.nombre}{!s.activo && <Etiqueta>Inactivo</Etiqueta>}</p><p className="text-sm text-muted-foreground">{s.descripcion || "Sin descripción"}</p></div>
+            <div className="flex items-center gap-5"><p className="text-sm text-muted-foreground">{s.duracion} min</p><p className="text-lg font-bold">{pesos(s.precio)}</p><Boton variante="outline" tam="icon" aria-label={`Editar ${s.nombre}`} onClick={() => setForm(s)}><Pencil className="h-4 w-4" /></Boton></div>
+          </div>))}</div>{!d.servicios.length && <Vacio>No hay servicios registrados.</Vacio>}
+      </Bloque>
+      {form && <Formulario titulo={editar ? "Editar servicio" : "Nuevo Servicio"} desc={editar ? "El precio y la duración nuevos se aplican a las próximas citas." : undefined} onCerrar={() => setForm(null)}
+        inicial={editar ? { nombre: editar.nombre, descripcion: editar.descripcion, duracion: String(editar.duracion), precio: String(editar.precio), activo: editar.activo ? "si" : "no" } : { duracion: "60", activo: "si" }}
+        campos={[{ k: "nombre", label: "Nombre" }, { k: "descripcion", label: "Descripción", tipo: "textarea", opcional: true }, { k: "duracion", label: "Duración en minutos", tipo: "number", min: 5, max: 720 }, { k: "precio", label: "Precio", tipo: "number", min: 0, paso: "0.01" }, { k: "activo", label: "Estado", tipo: "select", opciones: [["si", "Activo, se puede reservar"], ["no", "Inactivo, no se puede reservar"]] }]}
+        onGuardar={(v) => {
+          const datos = { nombre: v.nombre, descripcion: v.descripcion, duracion: Number(v.duracion), precio: Number(v.precio), activo: v.activo === "si" };
+          return cambiar((x) => ({ ...x, servicios: editar ? x.servicios.map((s) => (s.id === editar.id ? { ...s, ...datos } : s)) : [...x.servicios, { ...datos, id: nuevoId() }] }), editar ? "Servicio actualizado" : "Servicio agregado");
         }} />}
     </div>
   );
@@ -216,7 +247,7 @@ export function Empleados() {
 
 /* ================= Inventario ================= */
 export function Inventario() {
-  const { d, cambiar, avisar } = useKomni();
+  const { d, cambiar } = useKomni();
   const [form, setForm] = useState<Producto | "nuevo" | null>(null);
   const [borrar, setBorrar] = useState<Producto | null>(null);
   const editar = form && form !== "nuevo" ? form : null;
@@ -242,17 +273,16 @@ export function Inventario() {
         campos={[{ k: "nombre", label: "Nombre" }, { k: "categoria", label: "Categoría", ejemplo: "Ej. Cuidado Facial" }, { k: "stock", label: "Stock actual", tipo: "number", min: 0 }, { k: "minimo", label: "Stock mínimo", tipo: "number", min: 0 }, { k: "precio", label: "Precio", tipo: "number", min: 0, paso: "0.01" }]}
         onGuardar={(v) => {
           const datos = { nombre: v.nombre, categoria: v.categoria, stock: Number(v.stock), minimo: Number(v.minimo), precio: Number(v.precio) };
-          cambiar((x) => ({ ...x, productos: editar ? x.productos.map((p) => (p.id === editar.id ? { ...p, ...datos } : p)) : [...x.productos, { ...datos, id: nuevoId() }] }));
-          avisar(editar ? "Producto actualizado" : "Producto agregado");
+          return cambiar((x) => ({ ...x, productos: editar ? x.productos.map((p) => (p.id === editar.id ? { ...p, ...datos } : p)) : [...x.productos, { ...datos, id: nuevoId() }] }), editar ? "Producto actualizado" : "Producto agregado");
         }} />}
-      {borrar && <Confirmar titulo="¿Eliminar producto?" texto={`${borrar.nombre} se quitará del inventario.`} onCerrar={() => setBorrar(null)} onSi={() => { cambiar((x) => ({ ...x, productos: x.productos.filter((p) => p.id !== borrar.id) })); avisar("Producto eliminado"); }} />}
+      {borrar && <Confirmar titulo="¿Eliminar producto?" texto={`${borrar.nombre} se quitará del inventario.`} onCerrar={() => setBorrar(null)} onSi={() => cambiar((x) => ({ ...x, productos: x.productos.filter((p) => p.id !== borrar.id) }), "Producto eliminado")} />}
     </div>
   );
 }
 
 /* ================= Proveedores ================= */
 export function Proveedores() {
-  const { d, cambiar, avisar } = useKomni();
+  const { d, cambiar } = useKomni();
   const [form, setForm] = useState<Proveedor | "nuevo" | null>(null);
   const [ver, setVer] = useState<Proveedor | null>(null);
   const editar = form && form !== "nuevo" ? form : null;
@@ -274,7 +304,7 @@ export function Proveedores() {
             <p className="text-sm text-muted-foreground">Contacto: <span className="font-medium text-foreground">{p.contacto}</span></p>
           </div>
           <Boton variante="outline" tam="sm" onClick={() => setVer(p)}>Ver Detalles</Boton>
-        </div>))}</div></Bloque>
+        </div>))}</div>{!d.proveedores.length && <Vacio>No hay proveedores registrados.</Vacio>}</Bloque>
       {ver && <Dialogo titulo={ver.nombre} desc={`${ver.categoria} · ${ver.ubicacion}`} onCerrar={() => setVer(null)}>
         <p className="mb-2 text-sm font-medium">Órdenes de compra</p>
         {suyas.length ? <ul className="mb-4 divide-y rounded-lg border">{suyas.map((o) => <li key={o.id} className="flex items-center justify-between gap-3 p-3 text-sm"><span>{o.id} · {fechaTexto(o.fecha)}</span><b>{pesos(o.total)}</b></li>)}</ul> : <Vacio>Aún no tiene órdenes.</Vacio>}
@@ -284,8 +314,7 @@ export function Proveedores() {
         campos={[{ k: "nombre", label: "Nombre" }, { k: "contacto", label: "Persona de contacto" }, { k: "email", label: "Email", tipo: "email" }, { k: "telefono", label: "Teléfono", tipo: "tel" }, { k: "categoria", label: "Categoría" }, { k: "ubicacion", label: "Ubicación" }, { k: "estado", label: "Estado", tipo: "select", opciones: [["activo", "Activo"], ["inactivo", "Inactivo"]] }]}
         onGuardar={(v) => {
           const datos = v as unknown as Omit<Proveedor, "id">;
-          cambiar((x) => ({ ...x, proveedores: editar ? x.proveedores.map((p) => (p.id === editar.id ? { ...datos, id: p.id } : p)) : [...x.proveedores, { ...datos, id: nuevoId() }] }));
-          avisar(editar ? "Proveedor actualizado" : "Proveedor agregado");
+          return cambiar((x) => ({ ...x, proveedores: editar ? x.proveedores.map((p) => (p.id === editar.id ? { ...datos, id: p.id } : p)) : [...x.proveedores, { ...datos, id: nuevoId() }] }), editar ? "Proveedor actualizado" : "Proveedor agregado");
         }} />}
     </div>
   );
@@ -297,7 +326,7 @@ const ORDEN: Record<EstadoOrden, { t: string; tono: Tono; I: typeof Truck }> = {
   entregado: { t: "Entregado", tono: "verde", I: CheckCircle2 }, cancelado: { t: "Cancelado", tono: "rojo", I: XCircle },
 };
 export function Compras() {
-  const { d, cambiar, avisar } = useKomni();
+  const { d, cambiar } = useKomni();
   const [form, setForm] = useState<Orden | "nueva" | null>(null);
   const editar = form && form !== "nueva" ? form : null;
   const delMes = d.ordenes.filter((o) => o.fecha.startsWith(mesActual()));
@@ -319,17 +348,16 @@ export function Compras() {
               <p className="text-sm text-muted-foreground">Pedido {fechaTexto(o.fecha)}{o.entrega && ` · Entrega ${fechaTexto(o.entrega)}`}</p></div>
             <div className="flex items-center gap-4"><div className="sm:text-right"><p className="text-sm text-muted-foreground">Total</p><p className="text-xl font-bold">{pesos(o.total)}</p></div><Boton variante="outline" tam="sm" onClick={() => setForm(o)}>Ver Detalles</Boton></div>
           </div>);
-      })}</div></Bloque>
+      })}</div>{!d.ordenes.length && <Vacio>{d.proveedores.length ? "No hay órdenes registradas." : "Agrega primero un proveedor para poder crear órdenes."}</Vacio>}</Bloque>
       {form && <Formulario titulo={editar ? `Orden ${editar.id}` : "Nueva Orden de Compra"} onCerrar={() => setForm(null)}
         inicial={editar ? { ...editar, productos: String(editar.productos), total: String(editar.total) } : { fecha: hoy(), entrega: sumarDias(hoy(), 7), estado: "pendiente" }}
         campos={[{ k: "proveedorId", label: "Proveedor", tipo: "select", opciones: d.proveedores.map((p) => [p.id, p.nombre]) }, { k: "productos", label: "Cantidad de productos", tipo: "number", min: 1 }, { k: "total", label: "Total", tipo: "number", min: 0, paso: "0.01" }, { k: "fecha", label: "Fecha del pedido", tipo: "date" }, { k: "entrega", label: "Fecha de entrega", tipo: "date", opcional: true }, { k: "estado", label: "Estado", tipo: "select", opciones: Object.entries(ORDEN).map(([a, b]) => [a, b.t]) }]}
         onGuardar={(v) => {
           const datos = { proveedorId: v.proveedorId, productos: Number(v.productos), total: Number(v.total), fecha: v.fecha, entrega: v.entrega, estado: v.estado as EstadoOrden };
-          cambiar((x) => {
+          return cambiar((x) => {
             const n = Math.max(0, ...x.ordenes.map((o) => Number(o.id.slice(4)) || 0)) + 1;
             return { ...x, ordenes: editar ? x.ordenes.map((o) => (o.id === editar.id ? { ...datos, id: o.id } : o)) : [{ ...datos, id: `ORD-${String(n).padStart(3, "0")}` }, ...x.ordenes] };
-          });
-          avisar(editar ? "Orden actualizada" : "Orden creada");
+          }, editar ? "Orden actualizada" : "Orden creada");
         }} />}
     </div>
   );
@@ -337,8 +365,9 @@ export function Compras() {
 
 /* ================= Contabilidad ================= */
 export function Contabilidad() {
-  const { d, cambiar, avisar } = useKomni();
+  const { d, cambiar } = useKomni();
   const [form, setForm] = useState(false);
+  const [borrar, setBorrar] = useState<Movimiento | null>(null);
   const mes = mesActual();
   const suma = (t: string) => d.movimientos.filter((m) => m.tipo === t && m.fecha.startsWith(mes)).reduce((s, m) => s + m.monto, 0);
   const ing = suma("ingreso"), egr = suma("egreso");
@@ -355,50 +384,54 @@ export function Contabilidad() {
         return (
           <div key={m.id} className="flex items-center justify-between gap-4 rounded-lg border p-4">
             <div className="flex min-w-0 items-center gap-4"><span className={cx("rounded-full p-2", ingreso ? "bg-green-100 text-green-700" : "bg-red-100 text-red-700")}><I className="h-4 w-4" /></span><div className="min-w-0"><p className="font-medium">{m.concepto}</p><p className="text-sm text-muted-foreground">{fechaTexto(m.fecha)}</p></div></div>
-            <p className={cx("shrink-0 text-lg font-bold", ingreso ? "text-green-700" : "text-red-700")}>{ingreso ? "+" : "-"}{pesos(m.monto)}</p>
+            <div className="flex shrink-0 items-center gap-3"><p className={cx("text-lg font-bold", ingreso ? "text-green-700" : "text-red-700")}>{ingreso ? "+" : "-"}{pesos(m.monto)}</p>
+              {!m.citaId && <Boton variante="outline" tam="icon" aria-label={`Eliminar ${m.concepto}`} title="Eliminar" onClick={() => setBorrar(m)}><Trash2 className="h-4 w-4 text-destructive" /></Boton>}</div>
           </div>);
-      })}</div></Bloque>
+      })}</div>{!d.movimientos.length && <Vacio>No hay transacciones registradas.</Vacio>}</Bloque>
+      {borrar && <Confirmar titulo="¿Eliminar transacción?" texto={`${borrar.concepto}, por ${pesos(borrar.monto)}. Esta acción no se puede deshacer.`} onCerrar={() => setBorrar(null)} onSi={() => cambiar((x) => ({ ...x, movimientos: x.movimientos.filter((m) => m.id !== borrar.id) }), "Transacción eliminada")} />}
       {form && <Formulario titulo="Nueva Transacción" inicial={{ fecha: hoy(), tipo: "ingreso" }} onCerrar={() => setForm(false)}
         campos={[{ k: "tipo", label: "Tipo", tipo: "select", opciones: [["ingreso", "Ingreso"], ["egreso", "Egreso"]] }, { k: "concepto", label: "Concepto" }, { k: "monto", label: "Monto", tipo: "number", min: 0, paso: "0.01" }, { k: "fecha", label: "Fecha", tipo: "date" }]}
-        onGuardar={(v) => { cambiar((x) => ({ ...x, movimientos: [...x.movimientos, { id: nuevoId(), tipo: v.tipo as "ingreso", concepto: v.concepto, monto: Number(v.monto), fecha: v.fecha }] })); avisar("Transacción guardada"); }} />}
+        onGuardar={(v) => cambiar((x) => ({ ...x, movimientos: [...x.movimientos, { id: nuevoId(), tipo: v.tipo as "ingreso", concepto: v.concepto, monto: Number(v.monto), fecha: v.fecha }] }), "Transacción guardada")} />}
     </div>
   );
 }
 
 /* ================= Marketing ================= */
-const REDES: Record<Plataforma, { t: string; I: typeof Instagram; seguidores: number; alcance: number; eng: number; pubs: number }> = {
-  instagram: { t: "Instagram", I: Instagram, seguidores: 12500, alcance: 45000, eng: 8.5, pubs: 124 },
-  facebook: { t: "Facebook", I: Facebook, seguidores: 8900, alcance: 32000, eng: 6.2, pubs: 98 },
-  tiktok: { t: "TikTok", I: Music2, seguidores: 18300, alcance: 89000, eng: 12.3, pubs: 67 },
+const REDES: Record<Plataforma, { t: string; I: typeof Instagram }> = {
+  instagram: { t: "Instagram", I: Instagram }, facebook: { t: "Facebook", I: Facebook }, tiktok: { t: "TikTok", I: Music2 },
 };
 export function Marketing() {
-  const { d, cambiar, avisar } = useKomni();
-  const [form, setForm] = useState(false);
-  const redes = Object.values(REDES), n = (x: number) => x.toLocaleString("es-MX");
+  const { d, cambiar } = useKomni();
+  const [form, setForm] = useState<Campana | "nueva" | null>(null);
+  const editar = form && form !== "nueva" ? form : null;
+  const n = (x: number) => x.toLocaleString("es-MX"), suma = (l: Campana[], k: "alcance" | "presupuesto" | "gastado") => l.reduce((s, c) => s + c[k], 0);
   const activas = d.campanas.filter((c) => c.estado === "activa").length;
   return (
     <div className="space-y-6">
-      <Encabezado titulo="Marketing" desc="Gestiona tus campañas y analiza el rendimiento en redes sociales"><Boton onClick={() => setForm(true)}><Plus className="h-4 w-4" />Nueva Campaña</Boton></Encabezado>
-      <p className="rounded-lg border border-accent/50 bg-accent/10 px-4 py-3 text-sm">Las cifras de redes sociales son de ejemplo. Komni todavía no está conectado a Instagram, Facebook ni TikTok.</p>
+      <Encabezado titulo="Marketing" desc="Gestiona tus campañas y su rendimiento en redes sociales"><Boton onClick={() => setForm("nueva")}><Plus className="h-4 w-4" />Nueva Campaña</Boton></Encabezado>
       <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
-        <Cifra nombre="Alcance Total" valor={n(redes.reduce((s, r) => s + r.alcance, 0))} nota="Suma de las tres redes" /><Cifra nombre="Engagement" valor={`${(redes.reduce((s, r) => s + r.eng, 0) / 3).toFixed(1)}%`} nota="Promedio" />
-        <Cifra nombre="Seguidores" valor={n(redes.reduce((s, r) => s + r.seguidores, 0))} nota="Suma de las tres redes" /><Cifra nombre="Campañas Activas" valor={activas} nota={`${d.campanas.length - activas} completadas`} />
+        <Cifra nombre="Campañas Activas" valor={activas} nota={`${d.campanas.length - activas} completadas`} /><Cifra nombre="Alcance Total" valor={n(suma(d.campanas, "alcance"))} nota="Suma de tus campañas" />
+        <Cifra nombre="Presupuesto" valor={pesos(suma(d.campanas, "presupuesto"))} nota="Suma de tus campañas" /><Cifra nombre="Gastado" valor={pesos(suma(d.campanas, "gastado"))} nota="Suma de tus campañas" />
       </div>
-      <div className="grid gap-4 md:grid-cols-3">{redes.map((r) => <Bloque key={r.t} titulo={r.t} extra={<r.I className="h-5 w-5 text-primary" />}>
-        <dl className="space-y-2.5 text-sm">{[["Seguidores", n(r.seguidores)], ["Alcance", n(r.alcance)], ["Engagement", `${r.eng}%`], ["Publicaciones", r.pubs]].map(([a, b]) => <div key={a} className="flex justify-between"><dt className="text-muted-foreground">{a}</dt><dd className="font-semibold">{b}</dd></div>)}</dl></Bloque>)}</div>
-      <Bloque titulo="Campañas" desc="Gestiona y monitorea tus campañas activas"><div className="space-y-3">{d.campanas.map((c) => {
+      <div className="grid gap-4 md:grid-cols-3">{(Object.keys(REDES) as Plataforma[]).map((k) => { const r = REDES[k], l = d.campanas.filter((c) => c.plataforma === k); return <Bloque key={k} titulo={r.t} extra={<r.I className="h-5 w-5 text-primary" />}>
+        <dl className="space-y-2.5 text-sm">{[["Campañas", l.length], ["Alcance", n(suma(l, "alcance"))], ["Gastado", pesos(suma(l, "gastado"))]].map(([a, b]) => <div key={a} className="flex justify-between"><dt className="text-muted-foreground">{a}</dt><dd className="font-semibold">{b}</dd></div>)}</dl></Bloque>; })}</div>
+      <Bloque titulo="Campañas" desc="Komni no está conectado a las redes: actualiza las cifras de cada campaña con Editar."><div className="space-y-3">{d.campanas.map((c) => {
         const { I, t } = REDES[c.plataforma];
         return (
           <div key={c.id} className={fila}>
             <div className="flex min-w-0 items-center gap-4"><span className="rounded-full bg-primary/10 p-3 text-primary"><I className="h-4 w-4" /></span><div><p className="font-semibold">{c.nombre}</p><p className="mt-1 flex items-center gap-2 text-sm text-muted-foreground">{t}<Etiqueta tono={c.estado === "activa" ? "verde" : "gris"}>{mayus(c.estado)}</Etiqueta></p></div></div>
             <div className="flex flex-wrap items-center gap-6 text-sm"><div><p className="text-muted-foreground">Alcance</p><b>{n(c.alcance)}</b></div><div><p className="text-muted-foreground">Engagement</p><b>{c.engagement}%</b></div>
               <div className="w-40"><p className="mb-1 flex justify-between"><span className="text-muted-foreground">Gasto</span><b>{pesos(c.gastado)}/{pesos(c.presupuesto)}</b></p><Progreso nombre={`Presupuesto de ${c.nombre}`} valor={(c.gastado / (c.presupuesto || 1)) * 100} /></div>
-              <Boton variante="outline" tam="sm" onClick={() => { cambiar((x) => ({ ...x, campanas: x.campanas.map((k) => (k.id === c.id ? { ...k, estado: k.estado === "activa" ? "completada" : "activa" } : k)) })); avisar("Campaña actualizada"); }}>{c.estado === "activa" ? "Completar" : "Reactivar"}</Boton></div>
+              <Boton variante="outline" tam="sm" onClick={() => setForm(c)}><Pencil className="h-4 w-4" />Editar</Boton></div>
           </div>);
-      })}</div></Bloque>
-      {form && <Formulario titulo="Nueva Campaña" onCerrar={() => setForm(false)}
-        campos={[{ k: "nombre", label: "Nombre de la campaña" }, { k: "plataforma", label: "Red social", tipo: "select", opciones: Object.entries(REDES).map(([a, b]) => [a, b.t]) }, { k: "presupuesto", label: "Presupuesto", tipo: "number", min: 1 }]}
-        onGuardar={(v) => { cambiar((x) => ({ ...x, campanas: [{ id: nuevoId(), nombre: v.nombre, plataforma: v.plataforma as Plataforma, estado: "activa", alcance: 0, engagement: 0, presupuesto: Number(v.presupuesto), gastado: 0 }, ...x.campanas] })); avisar("Campaña creada"); }} />}
+      })}</div>{!d.campanas.length && <Vacio>No hay campañas registradas.</Vacio>}</Bloque>
+      {form && <Formulario titulo={editar ? "Editar campaña" : "Nueva Campaña"} onCerrar={() => setForm(null)}
+        inicial={editar ? { ...editar, alcance: String(editar.alcance), engagement: String(editar.engagement), presupuesto: String(editar.presupuesto), gastado: String(editar.gastado) } : { alcance: "0", engagement: "0", gastado: "0", estado: "activa" }}
+        campos={[{ k: "nombre", label: "Nombre de la campaña" }, { k: "plataforma", label: "Red social", tipo: "select", opciones: Object.entries(REDES).map(([a, b]) => [a, b.t]) }, { k: "presupuesto", label: "Presupuesto", tipo: "number", min: 0, paso: "0.01" }, { k: "gastado", label: "Gastado", tipo: "number", min: 0, paso: "0.01" }, { k: "alcance", label: "Alcance", tipo: "number", min: 0 }, { k: "engagement", label: "Engagement (%)", tipo: "number", min: 0, paso: "0.1" }, { k: "estado", label: "Estado", tipo: "select", opciones: [["activa", "Activa"], ["completada", "Completada"]] }]}
+        onGuardar={(v) => {
+          const datos = { nombre: v.nombre, plataforma: v.plataforma as Plataforma, estado: v.estado as Campana["estado"], presupuesto: Number(v.presupuesto), gastado: Number(v.gastado), alcance: Number(v.alcance), engagement: Number(v.engagement) };
+          return cambiar((x) => ({ ...x, campanas: editar ? x.campanas.map((c) => (c.id === editar.id ? { ...c, ...datos } : c)) : [{ ...datos, id: nuevoId() }, ...x.campanas] }), editar ? "Campaña actualizada" : "Campaña creada");
+        }} />}
     </div>
   );
 }

@@ -107,19 +107,22 @@ export interface Campo {
 }
 export type Valores = Record<string, string>;
 
+/** Un texto si hay un problema que mostrar; nada si todo salió bien. */
+export type Resultado = string | void | Promise<string | void>;
+
 /** Formulario en ventana. `onGuardar` devuelve un texto si hay un problema que mostrar. */
 export function Formulario({ titulo, desc, campos, inicial = {}, boton = "Guardar", onGuardar, onCerrar }: {
-  titulo: string; desc?: string; campos: Campo[]; inicial?: Valores; boton?: string; onGuardar: (v: Valores) => string | void; onCerrar: () => void;
+  titulo: string; desc?: string; campos: Campo[]; inicial?: Valores; boton?: string; onGuardar: (v: Valores) => Resultado; onCerrar: () => void;
 }) {
   const [v, setV] = useState<Valores>(() => Object.fromEntries(campos.map((c) => [c.k, inicial[c.k] ?? ""])));
-  const [error, setError] = useState("");
+  const [error, setError] = useState(""), [ocupado, setOcupado] = useState(false);
   const base = useId();
-  const enviar = (e: FormEvent) => {
+  const enviar = async (e: FormEvent) => {
     e.preventDefault();
     const limpio = Object.fromEntries(Object.entries(v).map(([k, x]) => [k, x.trim()]));
     const falta = campos.find((c) => !c.opcional && (!c.si || c.si(v)) && !limpio[c.k]);
-    const r = falta ? `Completa el campo "${falta.label}".` : onGuardar(limpio);
-    if (r) setError(r); else onCerrar();
+    const r = falta ? `Completa el campo "${falta.label}".` : (setOcupado(true), await onGuardar(limpio));
+    if (r) { setError(r); setOcupado(false); } else onCerrar();
   };
   return (
     <Dialogo titulo={titulo} desc={desc} onCerrar={onCerrar}>
@@ -136,17 +139,22 @@ export function Formulario({ titulo, desc, campos, inicial = {}, boton = "Guarda
           );
         })}
         {error && <p role="alert" className="text-sm font-medium text-destructive">{error}</p>}
-        <div className="flex justify-end gap-2 pt-1"><Boton variante="outline" onClick={onCerrar}>Cancelar</Boton><Boton type="submit">{boton}</Boton></div>
+        <div className="flex justify-end gap-2 pt-1"><Boton variante="outline" onClick={onCerrar}>Cancelar</Boton><Boton type="submit" disabled={ocupado}>{ocupado ? "Guardando..." : boton}</Boton></div>
       </form>
     </Dialogo>
   );
 }
 
-export const Confirmar = ({ titulo, texto, onSi, onCerrar }: { titulo: string; texto: string; onSi: () => void; onCerrar: () => void }) => (
-  <Dialogo titulo={titulo} desc={texto} onCerrar={onCerrar}>
-    <div className="flex justify-end gap-2"><Boton variante="outline" onClick={onCerrar}>Cancelar</Boton><Boton variante="destructive" onClick={() => { onSi(); onCerrar(); }}>Eliminar</Boton></div>
-  </Dialogo>
-);
+export function Confirmar({ titulo, texto, boton = "Eliminar", onSi, onCerrar }: { titulo: string; texto: string; boton?: string; onSi: () => Resultado; onCerrar: () => void }) {
+  const [error, setError] = useState(""), [ocupado, setOcupado] = useState(false);
+  const si = async () => { setOcupado(true); const r = await onSi(); if (r) { setError(r); setOcupado(false); } else onCerrar(); };
+  return (
+    <Dialogo titulo={titulo} desc={texto} onCerrar={onCerrar}>
+      {error && <p role="alert" className="mb-4 text-sm font-medium text-destructive">{error}</p>}
+      <div className="flex justify-end gap-2"><Boton variante="outline" onClick={onCerrar}>Cancelar</Boton><Boton variante="destructive" disabled={ocupado} onClick={si}>{boton}</Boton></div>
+    </Dialogo>
+  );
+}
 
 export function Meses({ mes, onMes }: { mes: string; onMes: (m: string) => void }) {
   return (
