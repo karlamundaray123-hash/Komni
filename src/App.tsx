@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
-import { BarChart3, Building2, Calendar, DollarSign, FileText, LayoutDashboard, KeyRound, LogOut, Megaphone, Menu, Package, Shield, ShoppingCart, Sparkles, TrendingUp, UserCircle, Users, Wallet, type LucideIcon } from "lucide-react";
+import { BarChart3, Building2, Calendar, DollarSign, FileText, LayoutDashboard, KeyRound, LogOut, Megaphone, Menu, Package, Shield, ShoppingCart, Sparkles, TrendingUp, ShoppingBag, UserCircle, Users, Wallet, type LucideIcon } from "lucide-react";
 import { Ctx, diferencias, Falla, pedir, type Contexto, type Datos, type Respuesta, type Sesion } from "./datos";
 import { Logo } from "./logo";
 import { Boton, cx, Dialogo } from "./ui";
-import { Agenda, Clientes, Compras, Contabilidad, Dashboard, Empleados, Inventario, Marketing, Proveedores, Servicios } from "./paginas/gestion";
-import { Auditoria, Comisiones, MiPanel, Reportes, ROLES, Usuarios } from "./paginas/control";
+import { Agenda, Clientes, Compras, Contabilidad, Dashboard, Empleados, Inventario, Marketing, Proveedores, Servicios, Ventas } from "./paginas/gestion";
+import { Auditoria, Comisiones, MiHistorial, MiPanel, Reportes, ROLES, Usuarios } from "./paginas/control";
 import { CambiarClave, Entrada, Reservar } from "./paginas/publicas";
 
 type Rol = Sesion["rol"];
@@ -23,11 +23,15 @@ const MENU: { segmento: string; paginas: Pagina[] }[] = [
   ] },
   { segmento: "ERP", paginas: [
     { ruta: "contabilidad", nombre: "Cobros y pagos", icono: DollarSign, ver: Contabilidad, roles: OFICINA },
+    { ruta: "ventas", nombre: "Venta de productos", icono: ShoppingBag, ver: Ventas, roles: OFICINA },
     { ruta: "comisiones", nombre: "Comisiones", icono: Wallet, ver: Comisiones, roles: ADMIN },
     { ruta: "inventario", nombre: "Inventario", icono: Package, ver: Inventario, roles: OFICINA },
     { ruta: "compras", nombre: "Compras", icono: ShoppingCart, ver: Compras, roles: OFICINA },
     { ruta: "proveedores", nombre: "Proveedores", icono: Building2, ver: Proveedores, roles: OFICINA },
     { ruta: "reportes", nombre: "Reportes", icono: BarChart3, ver: Reportes, roles: OFICINA },
+  ] },
+  { segmento: "Mi cuenta", paginas: [
+    { ruta: "mi-historial", nombre: "Mi historial", icono: UserCircle, ver: MiHistorial, roles: ["customer"] },
   ] },
   { segmento: "Configuraciones", paginas: [
     { ruta: "mi-panel", nombre: "Mi agenda y comisiones", icono: UserCircle, ver: MiPanel, roles: ["professional"] },
@@ -97,6 +101,7 @@ export default function App() {
   const ctx = useMemo<Contexto | null>(() => r && {
     d: r.datos, sesion: r.sesion, avisar,
     cambiar: (f, exito) => enviar("cambios", (d) => diferencias(d, f(d)), exito),
+    cumpleanos: (fecha) => enviar("cumpleanos", () => ({ cumpleanos: fecha }), "Cumpleaños guardado"),
     cuenta: (x, exito) => enviar("usuarios", () => x, exito),
   }, [r, avisar, enviar]);
   const sesion = r?.sesion;
@@ -104,7 +109,7 @@ export default function App() {
     try { await pedir("auth/sign-out", {}); } catch (e) { return avisar((e as Error).message); }
     poner(null); location.hash = "entrar";
   };
-  const alEntrar = async () => { await cargar(); if (["entrar", "clave"].includes(leerRuta())) location.hash = ultima.current?.sesion.rol === "professional" ? "mi-panel" : "inicio"; };
+  const alEntrar = async () => { await cargar(); if (["entrar", "clave"].includes(leerRuta())) location.hash = MENU.flatMap((m) => m.paginas).find((p) => p.roles.includes(ultima.current?.sesion.rol ?? "admin"))!.ruta; };
 
   const menuVisible = MENU.map((m) => ({ ...m, paginas: m.paginas.filter((p) => sesion && p.roles.includes(sesion.rol)) })).filter((m) => m.paginas.length);
   const permitidas = menuVisible.flatMap((m) => m.paginas);

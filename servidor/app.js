@@ -1,11 +1,11 @@
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { auth, claveValida, crearUsuario, ponerClave } from "./acceso.js";
 import { direccion, pool, transaccion } from "./base.js";
-import { columna, esFecha, esHora, seleccion, TABLAS, valores } from "./esquema.js";
+import { columna, esCumple, esFecha, esHora, seleccion, TABLAS, valores } from "./esquema.js";
 
 const ZONA = process.env.ZONA_HORARIA || "America/Argentina/Buenos_Aires";
-const ROLES = { admin: "Administrador", staff: "Empleado", professional: "Profesional" };
-const ESCRIBE = { admin: Object.keys(TABLAS), staff: ["clientes", "citas", "productos", "proveedores", "ordenes", "movimientos", "campanas"], professional: [] };
+const ROLES = { admin: "Administrador", staff: "Empleado", professional: "Profesional", customer: "Cliente" };
+const ESCRIBE = { admin: Object.keys(TABLAS), staff: ["clientes", "citas", "productos", "ventas", "proveedores", "ordenes", "movimientos", "campanas"], professional: [], customer: [] };
 const AUTH = new Set(["sign-in/email", "sign-out", "change-password"]);
 
 const falla = (estado, mensaje) => Object.assign(new Error(mensaje), { estado });
@@ -45,7 +45,8 @@ async function usuario(req, ...roles) {
   return s.user;
 }
 
-const todas = async (t) => (await pool.query(`SELECT ${seleccion(t)} FROM ${t}`)).rows.map((f) => (t === "ordenes" ? { ...f, entrega: f.entrega ?? "" } : f));
+const todas = async (t) => (await pool.query(`SELECT ${seleccion(t)} FROM ${t}`)).rows.map((f) => conVacios(t, f));
+const conVacios = (t, f) => { for (const [c, x] of Object.entries(TABLAS[t])) if (x.vacioNulo) f[c] ??= ""; return f; };
 
 async function datos(u) {
   const vacio = { ...Object.fromEntries(Object.keys(TABLAS).map((t) => [t, []])), usuarios: [], registros: [] };
@@ -58,20 +59,34 @@ async function datos(u) {
       todas("servicios"),
       pool.query("SELECT DISTINCT k.id, k.nombre FROM clientes k JOIN citas c ON c.cliente_id = k.id WHERE c.empleado_id = $1", [u.empleadoId]),
     ]);
-    return { ...vacio, empleados: e.rows, citas: c.rows.map((x) => ({ ...x, notas: "" })), servicios: s, clientes: k.rows.map((x) => ({ ...x, email: "", telefono: "", notas: "", creado: "" })), usuarios: [yo(u)] };
+    return { ...vacio, empleados: e.rows, citas: c.rows.map((x) => ({ ...x, notas: "" })), servicios: s, clientes: k.rows.map((x) => ({ ...x, email: "", telefono: "", notas: "", creado: "", cumpleanos: "" })), usuarios: [yo(u)] };
   }
+  if (u.rol === "customer") {
+    // La clienta solo recibe lo suyo, sin las notas internas del centro.
+    if (!u.clienteId) return vacio;
+    const [k, c, v, s, e] = await Promise.all([
+      pool.query(`SELECT ${seleccion("clientes")} FROM clientes WHERE id = $1`, [u.clienteId]),
+      pool.query(`SELECT ${seleccion("citas")} FROM citas WHERE cliente_id = $1`, [u.clienteId]),
+      pool.query(`SELECT ${seleccion("ventas")} FROM ventas WHERE cliente_id = $1`, [u.clienteId]),
+      pool.query(`SELECT ${seleccion("servicios")} FROM servicios WHERE id IN (SELECT servicio_id FROM citas WHERE cliente_id = $1)`, [u.clienteId]),
+      pool.query("SELECT id, nombre, puesto, color, activo FROM empleados WHERE id IN (SELECT empleado_id FROM citas WHERE cliente_id = $1)", [u.clienteId]),
+    ]);
+    return { ...vacio, clientes: k.rows.map((x) => ({ ...conVacios("clientes", x), notas: "" })), citas: c.rows.map((x) => ({ ...x, notas: "" })), ventas: v.rows, servicios: s.rows, empleados: e.rows.map((x) => ({ ...x, comision: 0 })), usuarios: [yo(u)] };
+  }
+  if (u.rol !== "admin" && u.rol !== "staff") return vacio;
   const r = Object.fromEntries(await Promise.all(Object.keys(TABLAS).map(async (t) => [t, await todas(t)])));
   r.servicios.sort((a, b) => a.nombre.localeCompare(b.nombre)); r.empleados.sort((a, b) => a.nombre.localeCompare(b.nombre));
   r.clientes.sort((a, b) => b.creado.localeCompare(a.creado)); r.ordenes.sort((a, b) => b.id.localeCompare(a.id));
+  r.ventas.sort((a, b) => b.fecha.localeCompare(a.fecha));
   r.productos.sort((a, b) => a.nombre.localeCompare(b.nombre)); r.proveedores.sort((a, b) => a.nombre.localeCompare(b.nombre));
   if (u.rol !== "admin") return { ...r, empleados: r.empleados.map((e) => ({ ...e, comision: 0, kpis: null })), usuarios: [yo(u)], registros: [] };
   const [us, reg] = await Promise.all([
-    pool.query('SELECT id, email, rol, "empleadoId", activo, "createdAt" FROM "user" ORDER BY "createdAt"'),
+    pool.query('SELECT id, email, rol, "empleadoId", "clienteId", activo, "createdAt" FROM "user" ORDER BY "createdAt"'),
     pool.query("SELECT id::text, fecha, usuario, accion, tipo, detalle FROM registros ORDER BY id DESC LIMIT 100"),
   ]);
   return { ...r, usuarios: us.rows.map(yo), registros: reg.rows };
 }
-const yo = (u) => ({ id: u.id, email: u.email, rol: u.rol, empleadoId: u.empleadoId ?? undefined, activo: u.activo, creado: new Date(u.createdAt).toISOString().slice(0, 10) });
+const yo = (u) => ({ id: u.id, email: u.email, rol: u.rol, empleadoId: u.empleadoId ?? undefined, clienteId: u.clienteId ?? undefined, activo: u.activo, creado: new Date(u.createdAt).toISOString().slice(0, 10) });
 const respuesta = async (u) => ({ sesion: { usuarioId: u.id, email: u.email, rol: u.rol, debeCambiar: !!u.debeCambiar }, datos: await datos(u) });
 
 /** Reserva el horario dentro de la transacción: dos personas no pueden tomar el mismo. */
@@ -92,6 +107,20 @@ async function prepararCita(c, f, antes) {
   if (f.estado !== "cancelada" && mueve) await apartar(c, f);
 }
 
+/** Una venta descuenta el stock y anota el cobro; al anularla, las dos cosas se deshacen. */
+async function vender(c, f) {
+  const p = (await c.query("UPDATE productos SET stock = stock - $2 WHERE id = $1 AND stock >= $2 RETURNING nombre, precio", [f.productoId, f.cantidad])).rows[0];
+  if (!p) throw falla(409, "No hay suficiente stock de ese producto.");
+  Object.assign(f, { producto: p.nombre, precio: p.precio });
+}
+const cobrarVenta = (c, f) => c.query(`INSERT INTO movimientos (id, fecha, concepto, tipo, monto, venta_id)
+  SELECT $1, $2, left($3 || ' x' || $4 || ' - ' || nombre, 300), 'ingreso', $5, $6 FROM clientes WHERE id = $7`, [randomUUID(), f.fecha, f.producto, String(f.cantidad), f.precio * f.cantidad, f.id, f.clienteId]);
+async function anularVenta(c, id) {
+  await c.query("DELETE FROM movimientos WHERE venta_id = $1", [id]);
+  const v = (await c.query("DELETE FROM ventas WHERE id = $1 RETURNING producto_id, cantidad", [id])).rows[0];
+  if (v?.producto_id) await c.query("UPDATE productos SET stock = stock + $2 WHERE id = $1", [v.producto_id, v.cantidad]);
+}
+
 async function cambios(u, x) {
   let total = 0;
   await transaccion(async (c) => {
@@ -102,7 +131,7 @@ async function cambios(u, x) {
     };
     for (const t of Object.keys(x)) if (!ESCRIBE[u.rol].includes(t)) throw falla(403, "No tienes permiso para cambiar esto.");
     const tablas = Object.keys(TABLAS).filter((t) => t in x);
-    for (const t of [...tablas].reverse()) for (const id of lista(t, "borrar")) await c.query(`DELETE FROM ${t} WHERE id = $1`, [String(id)]);
+    for (const t of [...tablas].reverse()) for (const id of lista(t, "borrar")) if (t === "ventas") await anularVenta(c, String(id)); else await c.query(`DELETE FROM ${t} WHERE id = $1`, [String(id)]);
     for (const t of tablas) {
       const cols = Object.keys(TABLAS[t]).map(columna);
       for (const k of ["crear", "editar"]) for (const cruda of lista(t, k)) {
@@ -113,11 +142,17 @@ async function cambios(u, x) {
           const antes = k === "editar" ? (await c.query(`SELECT ${seleccion(t)} FROM citas WHERE id = $1 FOR UPDATE`, [f.id])).rows[0] : null;
           await prepararCita(c, f, antes);
         }
+        if (t === "ventas") {
+          if (k === "editar") throw falla(400, "Una venta no se edita: anúlala y regístrala de nuevo.");
+          valores(t, { ...f, producto: "x", precio: 0 });
+          await vender(c, f);
+        }
         const v = [f.id, ...valores(t, f)];
         const r = k === "crear"
           ? await c.query(`INSERT INTO ${t} (id, ${cols.join(", ")}) VALUES (${v.map((_, i) => `$${i + 1}`).join(", ")})`, v)
           : await c.query(`UPDATE ${t} SET ${cols.map((n, i) => `${n} = $${i + 2}`).join(", ")} WHERE id = $1`, v);
         if (!r.rowCount) throw falla(409, "Alguien más borró este dato mientras lo editabas.");
+        if (t === "ventas") await cobrarVenta(c, f);
       }
     }
     const borrados = tablas.filter((t) => x[t].borrar?.length).map((t) => `${x[t].borrar.length} en ${t}`);
@@ -140,21 +175,30 @@ async function usuarios(admin, x) {
     await pool.query("UPDATE empleados SET comision = $2 WHERE id = $1", [x.empleadoId, c]);
     return x.empleadoId;
   };
+  const cliente = async () => {
+    if (!(await pool.query("SELECT 1 FROM clientes WHERE id = $1", [String(x.clienteId)])).rowCount) throw falla(400, "Elige una clienta de la lista.");
+    if ((await pool.query('SELECT 1 FROM "user" WHERE "clienteId" = $1 AND id <> $2', [x.clienteId, String(x.id ?? "")])).rowCount) throw falla(409, "Esa clienta ya está vinculada a otra cuenta.");
+    return x.clienteId;
+  };
   if (["crear", "rol"].includes(x.accion) && !Object.hasOwn(ROLES, x.rol)) throw falla(400, "Elige un rol de la lista.");
   if (["crear", "clave"].includes(x.accion) && !claveValida(x.clave)) throw falla(400, "La contraseña necesita al menos 8 caracteres, una mayúscula y un número.");
   if (x.accion === "crear") {
     if (!esCorreo(x.email)) throw falla(400, "Escribe un correo válido.");
     if ((await pool.query('SELECT 1 FROM "user" WHERE email = $1', [x.email.toLowerCase()])).rowCount) throw falla(409, "Ya existe un usuario con ese correo.");
-    await crearUsuario({ email: x.email, clave: x.clave, rol: x.rol, empleadoId: x.rol === "professional" ? await ficha() : null, debeCambiar: true });
+    await crearUsuario({ email: x.email, clave: x.clave, rol: x.rol, empleadoId: x.rol === "professional" ? await ficha() : null, clienteId: x.rol === "customer" ? await cliente() : null, debeCambiar: true });
     return registrar(admin.email, "Rol Asignado", "usuario", `${x.email.toLowerCase()}: ${ROLES[x.rol]}`);
   }
   const o = await otro();
   if (x.accion === "rol") {
-    await pool.query(`UPDATE "user" SET rol = $2, "empleadoId" = CASE WHEN $2 = 'professional' THEN "empleadoId" END WHERE id = $1`, [o.id, x.rol]);
+    await pool.query(`UPDATE "user" SET rol = $2, "empleadoId" = CASE WHEN $2 = 'professional' THEN "empleadoId" END, "clienteId" = CASE WHEN $2 = 'customer' THEN "clienteId" END WHERE id = $1`, [o.id, x.rol]);
     return registrar(admin.email, "Rol Modificado", "usuario", `${o.email}: ${ROLES[o.rol]} → ${ROLES[x.rol]}`);
   }
+  if (x.accion === "vincular" && o.rol === "customer") {
+    await pool.query('UPDATE "user" SET "clienteId" = $2 WHERE id = $1', [o.id, await cliente()]);
+    return registrar(admin.email, "Clienta Vinculada", "usuario", o.email);
+  }
   if (x.accion === "vincular") {
-    if (o.rol !== "professional") throw falla(400, "Solo se vinculan cuentas de profesional.");
+    if (o.rol !== "professional") throw falla(400, "Solo se vinculan cuentas de profesional o de cliente.");
     await pool.query('UPDATE "user" SET "empleadoId" = $2 WHERE id = $1', [o.id, await ficha()]);
     return registrar(admin.email, "Profesional Vinculada", "usuario", o.email);
   }
@@ -195,13 +239,16 @@ async function reservar(req, x) {
   const limite = new Date(Date.now() + 366 * 864e5).toISOString().slice(0, 10);
   if (!esFecha(x.fecha) || !esHora(x.hora) || minutos(x.hora) % 30 || minutos(x.hora) < 540 || minutos(x.hora) > 1170 || x.fecha > limite || x.fecha < hoy || (x.fecha === hoy && minutos(x.hora) <= minuto)) throw falla(400, "Ese horario no está disponible. Elige otro.");
   await limitar(req, "reservar", 10, 1);
+  // Si una clienta reserva con su sesión abierta, la cita va a su ficha.
+  const s0 = (await auth.api.getSession({ headers: req.headers }))?.user;
+  const propia = s0?.activo && s0.rol === "customer" && !s0.debeCambiar ? s0.clienteId : null;
   await transaccion(async (c) => {
     const s = (await c.query("SELECT duracion, precio FROM servicios WHERE id = $1 AND activo", [String(x.servicioId)])).rows[0];
     const e = (await c.query("SELECT id FROM empleados WHERE id = $1 AND activo", [String(x.empleadoId)])).rows[0];
     if (!s || !e) throw falla(400, "Ese servicio o profesional ya no está disponible.");
     const cita = { id: randomUUID(), empleadoId: e.id, servicioId: x.servicioId, fecha: x.fecha, hora: x.hora, duracion: s.duracion, precio: s.precio, estado: "programada", origen: "online", notas: "" };
     await apartar(c, cita);
-    const ya = (await c.query("SELECT id, nombre, telefono FROM clientes WHERE lower(email) = lower($1) ORDER BY creado LIMIT 1", [m])).rows[0];
+    const ya = (propia && (await c.query("SELECT id, nombre, telefono FROM clientes WHERE id = $1", [propia])).rows[0]) || (await c.query("SELECT id, nombre, telefono FROM clientes WHERE lower(email) = lower($1) ORDER BY creado LIMIT 1", [m])).rows[0];
     cita.clienteId = ya?.id ?? randomUUID();
     if (!ya) await c.query("INSERT INTO clientes (id, nombre, email, telefono, creado) VALUES ($1,$2,$3,$4,$5)", [cita.clienteId, n, m, t, hoy]);
     else if (ya.nombre !== n || ya.telefono !== t) cita.notas = `Reservó en línea como ${n}, tel. ${t}`;
@@ -258,6 +305,12 @@ export async function atender(req) {
     if (clave === "POST reservar") { await reservar(req, await cuerpo(req)); return json({ ok: true }); }
     if (clave === "POST activar") { await activar(req, await cuerpo(req)); return json({ ok: true }); }
     if (clave === "POST cambios") { const u = await usuario(req, "admin", "staff"); await cambios(u, await cuerpo(req)); return json(await respuesta(u)); }
+    if (clave === "POST cumpleanos") {
+      const u = await usuario(req, "customer"), { cumpleanos } = await cuerpo(req);
+      if (!esCumple(cumpleanos)) throw falla(400, "Escribe una fecha de nacimiento válida.");
+      await pool.query("UPDATE clientes SET cumpleanos = $2 WHERE id = $1", [u.clienteId, cumpleanos]);
+      return json(await respuesta(u));
+    }
     if (clave === "POST usuarios") { const u = await usuario(req, "admin"); await usuarios(u, await cuerpo(req)); return json(await respuesta(u)); }
     throw falla(404, "No encontrado.");
   } catch (e) {

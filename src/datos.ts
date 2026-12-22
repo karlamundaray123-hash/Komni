@@ -1,7 +1,7 @@
 /** Tipos, fechas y conexión de las pantallas con el servidor. */
 import { createContext, useContext } from "react";
 
-export type Rol = "admin" | "staff" | "professional";
+export type Rol = "admin" | "staff" | "professional" | "customer";
 export type EstadoCita = "programada" | "confirmada" | "finalizada" | "cancelada";
 export type EstadoOrden = "pendiente" | "en-transito" | "entregado" | "cancelado";
 export type Plataforma = "instagram" | "facebook" | "tiktok";
@@ -12,7 +12,7 @@ export interface Kpis {
   nuevos: number; nuevosObj: number; venta: number; ventaObj: number; bono: number; bonoMax: number;
 }
 export interface Empleado { id: string; nombre: string; puesto: string; color: string; comision: number; kpis?: Kpis | null; activo: boolean }
-export interface Cliente { id: string; nombre: string; email: string; telefono: string; notas: string; creado: string }
+export interface Cliente { id: string; nombre: string; email: string; telefono: string; notas: string; creado: string; cumpleanos: string }
 export interface Cita {
   id: string; clienteId: string; empleadoId: string; servicioId: string;
   fecha: string; hora: string; estado: EstadoCita; origen: "manual" | "online"; notas: string;
@@ -25,16 +25,17 @@ export interface Proveedor {
   categoria: string; ubicacion: string; estado: "activo" | "inactivo";
 }
 export interface Orden { id: string; fecha: string; proveedorId: string; productos: number; total: number; estado: EstadoOrden; entrega: string }
-export interface Movimiento { id: string; fecha: string; concepto: string; tipo: "ingreso" | "egreso"; monto: number; citaId?: string | null }
+export interface Movimiento { id: string; fecha: string; concepto: string; tipo: "ingreso" | "egreso"; monto: number; citaId?: string | null; ventaId?: string | null }
+export interface Venta { id: string; clienteId: string; productoId: string | null; producto: string; fecha: string; cantidad: number; precio: number }
 export interface Campana {
   id: string; nombre: string; plataforma: Plataforma; estado: "activa" | "completada";
   alcance: number; engagement: number; presupuesto: number; gastado: number;
 }
-export interface Usuario { id: string; email: string; rol: Rol; empleadoId?: string; activo: boolean; creado: string }
+export interface Usuario { id: string; email: string; rol: Rol; empleadoId?: string; clienteId?: string; activo: boolean; creado: string }
 export interface Registro { id: string; fecha: string; usuario: string; accion: string; tipo: string; detalle: string }
 
 export interface Datos {
-  servicios: Servicio[]; empleados: Empleado[]; clientes: Cliente[]; citas: Cita[]; productos: Producto[];
+  servicios: Servicio[]; empleados: Empleado[]; clientes: Cliente[]; citas: Cita[]; productos: Producto[]; ventas: Venta[];
   proveedores: Proveedor[]; ordenes: Orden[]; movimientos: Movimiento[]; campanas: Campana[];
   usuarios: Usuario[]; registros: Registro[];
 }
@@ -94,7 +95,7 @@ export async function pedir<T = unknown>(ruta: string, cuerpo?: unknown): Promis
 export const claveValida = (c: string) => c.length >= 8 && c.length <= 72 && /[A-Z]/.test(c) && /\d/.test(c);
 export const REGLA_CLAVE = "Al menos 8 caracteres, una mayúscula y un número.";
 
-const TABLAS = ["servicios", "empleados", "clientes", "citas", "productos", "proveedores", "ordenes", "movimientos", "campanas"] as const;
+const TABLAS = ["servicios", "empleados", "clientes", "citas", "productos", "ventas", "proveedores", "ordenes", "movimientos", "campanas"] as const;
 /** Compara el antes y el después, y devuelve solo lo que hay que guardar. */
 export function diferencias(antes: Datos, despues: Datos) {
   const r: Record<string, { crear: unknown[]; editar: unknown[]; borrar: string[] }> = {};
@@ -120,6 +121,8 @@ export interface Contexto {
   cambiar: (f: (d: Datos) => Datos, exito: string) => Promise<string | void>;
   /** Acciones sobre las cuentas de acceso. */
   cuenta: (x: Record<string, unknown>, exito: string) => Promise<string | void>;
+  /** La clienta guarda su propio cumpleaños. */
+  cumpleanos: (fecha: string) => Promise<string | void>;
   avisar: (texto: string) => void;
 }
 export const Ctx = createContext<Contexto>(null!);

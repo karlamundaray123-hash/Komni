@@ -13,6 +13,7 @@ Gestión inteligente para tu estética: agenda, clientes, servicios, empleados, 
 | Administrador | Todo |
 | Empleado | Turnos, CRM y ERP, sin servicios, comisiones, KPIs ni Configuraciones |
 | Profesional | Solo Configuraciones, con sus turnos y comisiones, sin contacto ni notas de las clientas |
+| Cliente | Solo su historial de visitas, servicios y productos. Puede poner su cumpleaños |
 | Sin cuenta | Reservar en línea: servicios, profesionales y horarios libres |
 
 El menú (Turnos, CRM, ERP, Configuraciones) y quién ve cada página están en `MENU`, en `src/App.tsx`. Los permisos se revisan en el servidor (`servidor/app.js`), no solo en la pantalla.

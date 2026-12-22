@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { Calendar, Clock, DollarSign, Facebook, Instagram, Mail, MapPin, Music2, Package, Pencil, Phone, Plus, Search, Trash2, TrendingDown, TrendingUp, Truck, Users, CheckCircle2, AlertTriangle, XCircle } from "lucide-react";
-import { cambiarEstado, estaLibre, fechaTexto, HORARIOS, hoy, mesActual, nuevoId, pesos, sumarDias, sumarMeses, useKomni, type Cita, type Cliente, type Empleado, type Campana, type Movimiento, type Servicio, type Kpis, type EstadoCita, type EstadoOrden, type Orden, type Plataforma, type Producto, type Proveedor } from "../datos";
+import { cambiarEstado, estaLibre, fechaTexto, HORARIOS, hoy, mesActual, nuevoId, pesos, sumarDias, sumarMeses, useKomni, type Cita, type Cliente, type Empleado, type Campana, type Venta, type Movimiento, type Servicio, type Kpis, type EstadoCita, type EstadoOrden, type Orden, type Plataforma, type Producto, type Proveedor } from "../datos";
 import { Bloque, Boton, Calendario, Cifra, claseCampo, Confirmar, cx, Dialogo, Encabezado, Etiqueta, Formulario, mayus, Progreso, Tarjeta, TONO_CITA, Vacio, type Tono } from "../ui";
-import { PanelEnVentana } from "./control";
+import { Compradas, PanelEnVentana } from "./control";
 
 const fila = "flex flex-wrap items-center justify-between gap-4 rounded-lg border p-4 transition-colors hover:bg-secondary/60";
 const ESTADOS: EstadoCita[] = ["programada", "confirmada", "finalizada", "cancelada"];
@@ -118,12 +118,12 @@ export function Clientes() {
         {lista.length ? <div className="space-y-3">{lista.map((c) => (
           <div key={c.id} className={fila}>
             <div className="min-w-0"><p className="font-medium">{c.nombre}</p>
-              <p className="flex flex-wrap gap-x-4 text-sm text-muted-foreground"><span className="break-all">{c.email || "Sin email"}</span><span>{c.telefono || "Sin teléfono"}</span></p>
+              <p className="flex flex-wrap gap-x-4 text-sm text-muted-foreground"><span className="break-all">{c.email || "Sin email"}</span><span>{c.telefono || "Sin teléfono"}</span>{c.cumpleanos && <span>Cumpleaños: {fechaTexto(c.cumpleanos, { day: "numeric", month: "long" })}</span>}</p>
               {c.notas && <p className="mt-1 text-sm text-muted-foreground">{c.notas}</p>}</div>
             <div className="flex items-center gap-4">
               <div className="text-sm sm:text-right"><p className="text-muted-foreground">Registrado</p><p className="font-medium">{fechaTexto(c.creado)}</p></div>
               <div className="flex gap-2">
-                <Boton variante="outline" tam="icon" aria-label={`Ver historial de ${c.nombre}`} title="Ver historial de citas" onClick={() => setVer(c)}><Calendar className="h-4 w-4" /></Boton>
+                <Boton variante="outline" tam="icon" aria-label={`Ver historial de ${c.nombre}`} title="Ver historial" onClick={() => setVer(c)}><Calendar className="h-4 w-4" /></Boton>
                 <Boton variante="outline" tam="icon" aria-label={`Editar a ${c.nombre}`} title="Editar" onClick={() => setForm(c)}><Pencil className="h-4 w-4" /></Boton>
                 <Boton variante="outline" tam="icon" aria-label={`Eliminar a ${c.nombre}`} title="Eliminar" onClick={() => setBorrar(c)}><Trash2 className="h-4 w-4 text-destructive" /></Boton>
               </div>
@@ -133,10 +133,10 @@ export function Clientes() {
       {form && <Formulario titulo={editar ? "Editar Cliente" : "Agregar Nuevo Cliente"} boton={editar ? "Guardar Cambios" : "Guardar Cliente"} inicial={editar ? { ...editar } : {}} onCerrar={() => setForm(null)}
         campos={[
           { k: "nombre", label: "Nombre", ejemplo: "Nombre completo" }, { k: "email", label: "Email", tipo: "email", opcional: true, ejemplo: "correo@ejemplo.com" },
-          { k: "telefono", label: "Teléfono", tipo: "tel", opcional: true, ejemplo: "555-0101" }, { k: "notas", label: "Notas", tipo: "textarea", opcional: true, ejemplo: "Notas adicionales sobre el cliente" },
+          { k: "telefono", label: "Teléfono", tipo: "tel", opcional: true, ejemplo: "555-0101" }, { k: "cumpleanos", label: "Cumpleaños", tipo: "date", opcional: true }, { k: "notas", label: "Notas", tipo: "textarea", opcional: true, ejemplo: "Notas adicionales sobre el cliente" },
         ]}
         onGuardar={(v) => {
-          const datos = { nombre: v.nombre, email: v.email, telefono: v.telefono, notas: v.notas };
+          const datos = { nombre: v.nombre, email: v.email, telefono: v.telefono, notas: v.notas, cumpleanos: v.cumpleanos };
           return cambiar((x) => ({ ...x, clientes: editar ? x.clientes.map((c) => (c.id === editar.id ? { ...c, ...datos } : c)) : [{ ...datos, id: nuevoId(), creado: hoy() }, ...x.clientes] }), editar ? "Cliente actualizado exitosamente" : "Cliente creado exitosamente");
         }} />}
       {borrar && <Confirmar titulo="¿Eliminar cliente?" texto={`${borrar.nombre} y sus citas se eliminarán. Esta acción no se puede deshacer.`} onCerrar={() => setBorrar(null)}
@@ -153,7 +153,7 @@ function Historial({ cliente, onCerrar }: { cliente: Cliente; onCerrar: () => vo
   const citas = todas.filter((c) => (!desde || c.fecha >= desde) && (!hasta || c.fecha <= hasta) && (!estado || c.estado === estado));
   const campo = cx(claseCampo, "mt-1 h-10");
   return (
-    <Dialogo titulo={`Historial de Citas - ${cliente.nombre}`} ancho="max-w-2xl" onCerrar={onCerrar}>
+    <Dialogo titulo={`Historial - ${cliente.nombre}`} ancho="max-w-2xl" onCerrar={onCerrar}>
       <div className="mb-4 grid gap-3 border-b pb-4 sm:grid-cols-3">
         <label className="text-xs text-muted-foreground">Desde<input type="date" value={desde} onChange={(e) => setDesde(e.target.value)} className={campo} /></label>
         <label className="text-xs text-muted-foreground">Hasta<input type="date" value={hasta} onChange={(e) => setHasta(e.target.value)} className={campo} /></label>
@@ -167,6 +167,8 @@ function Historial({ cliente, onCerrar }: { cliente: Cliente; onCerrar: () => vo
               <p className="flex items-center gap-2 text-sm text-muted-foreground"><Clock className="h-3 w-3" />{c.hora} · {nombre(d.empleados, c.empleadoId)}</p><p className="text-sm">{nombre(d.servicios, c.servicioId)}</p></div>
             <Etiqueta tono={TONO_CITA[c.estado]}>{mayus(c.estado)}</Etiqueta>
           </li>))}</ul></>}
+      <h3 className="mb-3 mt-6 border-t pt-4 font-semibold">Productos comprados</h3>
+      <Compradas ventas={d.ventas.filter((v) => v.clienteId === cliente.id)} />
     </Dialogo>
   );
 }
@@ -284,6 +286,33 @@ export function Inventario() {
   );
 }
 
+/* ================= Venta de productos ================= */
+export function Ventas() {
+  const { d, cambiar } = useKomni();
+  const [form, setForm] = useState(false);
+  const [anular, setAnular] = useState<Venta | null>(null);
+  const delMes = d.ventas.filter((v) => v.fecha.startsWith(mesActual()));
+  const hay = d.productos.filter((p) => p.stock >= 1), lista = d.ventas.slice(0, 100);
+  return (
+    <div className="space-y-6">
+      <Encabezado titulo="Venta de productos" desc="Cada venta descuenta el stock, anota el cobro y queda en el historial de la clienta"><Boton disabled={!hay.length || !d.clientes.length} onClick={() => setForm(true)}><Plus className="h-4 w-4" />Registrar venta</Boton></Encabezado>
+      <div className="grid gap-4 sm:grid-cols-2"><Cifra nombre="Ventas del Mes" valor={delMes.length} nota="Registradas este mes" /><Cifra nombre="Total del Mes" valor={pesos(delMes.reduce((s, v) => s + v.precio * v.cantidad, 0))} nota="Solo productos" /></div>
+      <Bloque titulo="Ventas Recientes" desc={d.ventas.length > 100 ? "Las últimas 100." : undefined}><div className="space-y-3">{lista.map((v) => (
+        <div key={v.id} className={fila}>
+          <div className="min-w-0"><p className="font-medium">{v.producto} × {v.cantidad}</p><p className="text-sm text-muted-foreground">{nombre(d.clientes, v.clienteId)} · {fechaTexto(v.fecha)}</p></div>
+          <div className="flex items-center gap-4"><p className="text-lg font-bold">{pesos(v.precio * v.cantidad)}</p><Boton variante="outline" tam="sm" onClick={() => setAnular(v)}>Anular</Boton></div>
+        </div>))}</div>{!lista.length && <Vacio>{!d.clientes.length ? "Agrega primero una clienta en CRM." : !hay.length ? "Agrega primero productos con stock en Inventario." : "No hay ventas registradas."}</Vacio>}</Bloque>
+      {form && <Formulario titulo="Registrar venta" boton="Registrar venta" inicial={{ cantidad: "1", fecha: hoy() }} onCerrar={() => setForm(false)}
+        campos={[{ k: "clienteId", label: "Cliente", tipo: "select", opciones: [...d.clientes].sort((a, b) => a.nombre.localeCompare(b.nombre)).map((c) => [c.id, c.nombre]) }, { k: "productoId", label: "Producto", tipo: "select", opciones: hay.map((p) => [p.id, `${p.nombre} · ${pesos(p.precio)} · quedan ${p.stock}`]) }, { k: "cantidad", label: "Cantidad", tipo: "number", min: 1 }, { k: "fecha", label: "Fecha", tipo: "date" }]}
+        onGuardar={(v) => {
+          const p = d.productos.find((x) => x.id === v.productoId)!;
+          return cambiar((x) => ({ ...x, ventas: [{ id: nuevoId(), clienteId: v.clienteId, productoId: p.id, producto: p.nombre, precio: p.precio, cantidad: Number(v.cantidad), fecha: v.fecha }, ...x.ventas] }), "Venta registrada");
+        }} />}
+      {anular && <Confirmar titulo="¿Anular la venta?" texto={`${anular.producto} × ${anular.cantidad}. El producto vuelve al stock y el cobro se quita.`} boton="Anular venta" onCerrar={() => setAnular(null)} onSi={() => cambiar((x) => ({ ...x, ventas: x.ventas.filter((v) => v.id !== anular.id) }), "Venta anulada")} />}
+    </div>
+  );
+}
+
 /* ================= Proveedores ================= */
 export function Proveedores() {
   const { d, cambiar } = useKomni();
@@ -379,7 +408,7 @@ export function Contabilidad() {
     <div className="space-y-6">
       <Encabezado titulo="Cobros y pagos" desc="Contabilidad: lo que entra, lo que sale y tus costos"><Boton onClick={() => setForm(true)}><Plus className="h-4 w-4" />Registrar cobro o pago</Boton></Encabezado>
       <div className="grid gap-4 sm:grid-cols-3">
-        <Cifra nombre="Ingresos del Mes" valor={pesos(ing)} icono={TrendingUp} nota="Incluye las citas finalizadas" />
+        <Cifra nombre="Ingresos del Mes" valor={pesos(ing)} icono={TrendingUp} nota="Incluye citas finalizadas y productos" />
         <Cifra nombre="Egresos del Mes" valor={pesos(egr)} icono={TrendingDown} nota="Gastos registrados" />
         <Cifra nombre="Balance" valor={pesos(ing - egr).replace("$-", "-$")} icono={DollarSign} nota={ing >= egr ? "Ingresos por encima de los gastos" : "Gastos por encima de los ingresos"} />
       </div>
@@ -389,7 +418,7 @@ export function Contabilidad() {
           <div key={m.id} className="flex items-center justify-between gap-4 rounded-lg border p-4">
             <div className="flex min-w-0 items-center gap-4"><span className={cx("rounded-full p-2", ingreso ? "bg-green-100 text-green-700" : "bg-red-100 text-red-700")}><I className="h-4 w-4" /></span><div className="min-w-0"><p className="font-medium">{m.concepto}</p><p className="text-sm text-muted-foreground">{fechaTexto(m.fecha)}</p></div></div>
             <div className="flex shrink-0 items-center gap-3"><p className={cx("text-lg font-bold", ingreso ? "text-green-700" : "text-red-700")}>{ingreso ? "+" : "-"}{pesos(m.monto)}</p>
-              {!m.citaId && <Boton variante="outline" tam="icon" aria-label={`Eliminar ${m.concepto}`} title="Eliminar" onClick={() => setBorrar(m)}><Trash2 className="h-4 w-4 text-destructive" /></Boton>}</div>
+              {!m.citaId && !m.ventaId && <Boton variante="outline" tam="icon" aria-label={`Eliminar ${m.concepto}`} title="Eliminar" onClick={() => setBorrar(m)}><Trash2 className="h-4 w-4 text-destructive" /></Boton>}</div>
           </div>);
       })}</div>{!d.movimientos.length && <Vacio>No hay transacciones registradas.</Vacio>}</Bloque>
       {borrar && <Confirmar titulo="¿Eliminar transacción?" texto={`${borrar.concepto}, por ${pesos(borrar.monto)}. Esta acción no se puede deshacer.`} onCerrar={() => setBorrar(null)} onSi={() => cambiar((x) => ({ ...x, movimientos: x.movimientos.filter((m) => m.id !== borrar.id) }), "Transacción eliminada")} />}
