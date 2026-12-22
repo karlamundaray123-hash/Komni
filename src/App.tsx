@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
-import { BarChart3, Building2, Calendar, DollarSign, FileText, LayoutDashboard, KeyRound, LogOut, Megaphone, Menu, Package, Shield, ShoppingCart, Sparkles, TrendingUp, ShoppingBag, UserCircle, Users, Wallet, type LucideIcon } from "lucide-react";
+import { Banknote, BarChart3, Building2, Calendar, DollarSign, FileText, LayoutDashboard, KeyRound, LogOut, Megaphone, Menu, Package, Plug, Shield, ShoppingCart, Sparkles, TrendingUp, ShoppingBag, UserCircle, Users, Wallet, type LucideIcon } from "lucide-react";
 import { Ctx, diferencias, Falla, pedir, type Contexto, type Datos, type Respuesta, type Sesion } from "./datos";
 import { Logo } from "./logo";
 import { Boton, cx, Dialogo } from "./ui";
 import { Agenda, Clientes, Compras, Contabilidad, Dashboard, Empleados, Inventario, Marketing, Proveedores, Servicios, Ventas } from "./paginas/gestion";
 import { Auditoria, Comisiones, MiHistorial, MiPanel, Reportes, ROLES, Usuarios } from "./paginas/control";
+import { Caja } from "./paginas/caja";
+import { Integraciones } from "./paginas/ajustes";
+import { midiendo } from "./google";
 import { CambiarClave, CrearClave, Entrada, Reservar } from "./paginas/publicas";
 
 type Rol = Sesion["rol"];
@@ -22,6 +25,7 @@ const MENU: { segmento: string; paginas: Pagina[] }[] = [
     { ruta: "marketing", nombre: "Marketing", icono: Megaphone, ver: Marketing, roles: OFICINA },
   ] },
   { segmento: "ERP", paginas: [
+    { ruta: "caja", nombre: "Caja", icono: Banknote, ver: Caja, roles: OFICINA },
     { ruta: "contabilidad", nombre: "Cobros y pagos", icono: DollarSign, ver: Contabilidad, roles: OFICINA },
     { ruta: "ventas", nombre: "Venta de productos", icono: ShoppingBag, ver: Ventas, roles: OFICINA },
     { ruta: "comisiones", nombre: "Comisiones", icono: Wallet, ver: Comisiones, roles: ADMIN },
@@ -34,9 +38,10 @@ const MENU: { segmento: string; paginas: Pagina[] }[] = [
     { ruta: "mi-historial", nombre: "Mi historial", icono: UserCircle, ver: MiHistorial, roles: ["customer"] },
   ] },
   { segmento: "Configuraciones", paginas: [
-    { ruta: "mi-panel", nombre: "Mi agenda y comisiones", icono: UserCircle, ver: MiPanel, roles: ["professional"] },
+    { ruta: "mi-panel", nombre: "Mi perfil y agenda", icono: UserCircle, ver: MiPanel, roles: ["professional"] },
     { ruta: "usuarios", nombre: "Usuarios", icono: Shield, ver: Usuarios, roles: ADMIN },
     { ruta: "empleados", nombre: "Profesionales", icono: TrendingUp, ver: Empleados, roles: ADMIN },
+    { ruta: "integraciones", nombre: "Integraciones", icono: Plug, ver: Integraciones, roles: ADMIN },
     { ruta: "auditoria", nombre: "Auditoría", icono: FileText, ver: Auditoria, roles: ADMIN },
   ] },
 ];
@@ -64,7 +69,10 @@ export default function App() {
   useEffect(() => {
     try { localStorage.removeItem("komni-datos-v1"); localStorage.removeItem("komni-sesion-v1"); } catch { /* restos de la demostración */ }
     cargar();
-    const f = () => { setRuta(leerRuta()); setMenu(false); scrollTo(0, 0); };
+    const f = () => {
+      // Google solo acompaña a la página de reservas: al salir de ella se empieza de cero, sin sus programas.
+      if (midiendo() && leerRuta() !== "reservar") return location.reload();
+      setRuta(leerRuta()); setMenu(false); scrollTo(0, 0); };
     addEventListener("hashchange", f);
     return () => removeEventListener("hashchange", f);
   }, [cargar]);
@@ -102,6 +110,11 @@ export default function App() {
     d: r.datos, sesion: r.sesion, avisar,
     cambiar: (f, exito) => enviar("cambios", (d) => diferencias(d, f(d)), exito),
     cumpleanos: (fecha) => enviar("cumpleanos", () => ({ cumpleanos: fecha }), "Cumpleaños guardado"),
+    perfil: (x, exito) => enviar("perfil", () => x, exito),
+    ausencia: (x, exito) => enviar("ausencias", () => x, exito),
+    cobrar: (x, exito) => enviar("cobrar", () => x, exito),
+    ajustar: (x, exito) => enviar("ajustes", () => x, exito),
+    propina: (x, exito) => enviar("propinas", () => x, exito),
     cuenta: (x, exito) => enviar("usuarios", () => x, exito),
   }, [r, avisar, enviar]);
   const sesion = r?.sesion;
@@ -122,7 +135,7 @@ export default function App() {
 
   return (
     <>
-      {ruta === "reservar" ? <Reservar /> : ruta.startsWith("crear-clave=") ? <CrearClave key={ruta} secreto={ruta.slice(12)} onEntrar={alEntrar} /> : cargando ? <Espera>Cargando...</Espera>
+      {ruta === "reservar" ? <Reservar medir={!cargando && !r && !problema} /> : ruta.startsWith("crear-clave=") ? <CrearClave key={ruta} secreto={ruta.slice(12)} onEntrar={alEntrar} /> : cargando ? <Espera>Cargando...</Espera>
         : !ctx || !sesion ? (problema ? <Espera><span role="alert">{problema}</span><Boton className="mt-4" onClick={() => { setCargando(true); cargar(); }}>Reintentar</Boton></Espera> : <Entrada ruta={ruta} onEntrar={alEntrar} />)
         : sesion.debeCambiar || ruta === "clave" ? <CambiarClave obligatorio={sesion.debeCambiar} onListo={async () => { await alEntrar(); avisar("Contraseña guardada"); }} onSalir={sesion.debeCambiar ? salir : () => { location.hash = "inicio"; }} /> : (
         <Ctx.Provider value={ctx}>

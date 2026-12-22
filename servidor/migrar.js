@@ -16,6 +16,8 @@ if (!direccion) {
       CREATE TABLE IF NOT EXISTS registros (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, fecha timestamptz NOT NULL DEFAULT now(), usuario text NOT NULL, accion text NOT NULL, tipo text NOT NULL, detalle text NOT NULL DEFAULT '');
       CREATE TABLE IF NOT EXISTS limites (clave text PRIMARY KEY, inicio timestamptz NOT NULL DEFAULT now(), n integer NOT NULL DEFAULT 1);
       CREATE TABLE IF NOT EXISTS enlaces (huella text PRIMARY KEY, email text NOT NULL, motivo text NOT NULL CHECK (motivo IN ('registro','clave')), nombre text NOT NULL DEFAULT '', telefono text NOT NULL DEFAULT '', vence timestamptz NOT NULL);
+      CREATE TABLE IF NOT EXISTS fotos (empleado_id text PRIMARY KEY REFERENCES empleados(id) ON DELETE CASCADE, huella text NOT NULL, datos bytea NOT NULL);
+      CREATE TABLE IF NOT EXISTS ajustes (seccion text PRIMARY KEY, valor jsonb NOT NULL, secreto text);
       CREATE INDEX IF NOT EXISTS citas_dia ON citas (empleado_id, fecha);
       CREATE INDEX IF NOT EXISTS clientes_correo ON clientes (lower(email));`);
     // Cierra las tablas: solo la conexión privada del servidor puede leerlas. Neon ofrece otras

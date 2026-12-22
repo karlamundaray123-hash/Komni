@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Calendar, Clock, DollarSign, Facebook, Instagram, Mail, MapPin, Music2, Package, Pencil, Phone, Plus, Search, Trash2, TrendingDown, TrendingUp, Truck, Users, CheckCircle2, AlertTriangle, XCircle } from "lucide-react";
-import { cambiarEstado, estaLibre, fechaTexto, HORARIOS, hoy, mesActual, nuevoId, pesos, sumarDias, sumarMeses, useKomni, type Cita, type Cliente, type Empleado, type Campana, type Venta, type Movimiento, type Servicio, type Kpis, type EstadoCita, type EstadoOrden, type Orden, type Plataforma, type Producto, type Proveedor } from "../datos";
-import { Bloque, Boton, Calendario, Cifra, claseCampo, Confirmar, cx, Dialogo, Encabezado, Etiqueta, Formulario, mayus, Progreso, Tarjeta, TONO_CITA, Vacio, type Tono } from "../ui";
+import { cambiarEstado, impedimento, fechaTexto, HORARIOS, hoy, medioTexto, mesActual, nuevoId, pesos, sumarDias, sumarMeses, useKomni, type Cita, type Cliente, type Empleado, type Campana, type Venta, type Movimiento, type Servicio, type Kpis, type EstadoCita, type EstadoOrden, type Orden, type Plataforma, type Producto, type Proveedor } from "../datos";
+import { Bloque, Boton, Calendario, Cifra, claseCampo, Confirmar, cx, Dialogo, Encabezado, Etiqueta, Formulario, Foto, mayus, Progreso, Tarjeta, TONO_CITA, Vacio, type Tono } from "../ui";
+import { Cobro } from "./caja";
 import { Compradas, PanelEnVentana } from "./control";
 
 const fila = "flex flex-wrap items-center justify-between gap-4 rounded-lg border p-4 transition-colors hover:bg-secondary/60";
@@ -42,8 +43,10 @@ export function Agenda() {
   const [dia, setDia] = useState(hoy());
   const [emp, setEmp] = useState("");
   const [form, setForm] = useState<Cita | "nueva" | null>(null);
+  const [cobro, setCobro] = useState<Cita | null>(null);
   const visibles = d.citas.filter((c) => !emp || c.empleadoId === emp);
   const delDia = visibles.filter((c) => c.fecha === dia).sort(porHora);
+  const fuera = d.ausencias.filter((a) => a.fecha === dia && (!emp || a.empleadoId === emp)).sort((a, b) => a.desde.localeCompare(b.desde));
   const editar = form && form !== "nueva" ? form : null;
   return (
     <div className="space-y-6">
@@ -56,6 +59,7 @@ export function Agenda() {
           <Calendario valor={dia} onDia={setDia} marcas={new Set(visibles.filter((c) => c.estado !== "cancelada").map((c) => c.fecha))} />
         </Bloque>
         <Bloque className="xl:col-span-2" titulo={`Citas del ${fechaTexto(dia, { day: "numeric", month: "long" })}`}>
+          {fuera.length > 0 && <ul className="mb-3 space-y-1 rounded-lg bg-secondary p-3 text-sm">{fuera.map((a) => <li key={a.id}><b>{nombre(d.empleados, a.empleadoId)}</b>: ausente de {a.desde} a {a.hasta}</li>)}</ul>}
           {delDia.length ? <div className="space-y-3">{delDia.map((c) => {
             const cli = d.clientes.find((x) => x.id === c.clienteId), e = d.empleados.find((x) => x.id === c.empleadoId);
             return (
@@ -73,11 +77,13 @@ export function Agenda() {
                     {ESTADOS.map((x) => <option key={x} value={x}>{mayus(x)}</option>)}
                   </select>
                   <Boton variante="outline" tam="sm" onClick={() => setForm(c)}><Pencil className="h-4 w-4" />Editar</Boton>
+                  {c.fecha <= hoy() && (c.estado === "programada" || c.estado === "confirmada") && <Boton tam="sm" onClick={() => setCobro(c)}>Cobrar</Boton>}
                 </div>
               </div>);
           })}</div> : <Vacio>No hay citas programadas para este día.</Vacio>}
         </Bloque>
       </div>
+      {cobro && <Cobro cita={cobro} onCerrar={() => setCobro(null)} />}
       {form && <Formulario titulo={editar ? "Editar cita" : "Nueva Cita"} boton={editar ? "Guardar cambios" : "Guardar cita"} onCerrar={() => setForm(null)}
         inicial={editar ? { ...editar, duracion: "", precio: "" } : { fecha: dia, empleadoId: emp, hora: "" }}
         campos={[
@@ -90,7 +96,9 @@ export function Agenda() {
         ]}
         onGuardar={(v) => {
           const s = d.servicios.find((x) => x.id === v.servicioId)!;
-          if (editar?.estado !== "cancelada" && !estaLibre(d, v.empleadoId, v.fecha, v.hora, editar?.servicioId === s.id ? editar.duracion : s.duracion, editar?.id)) return `${nombre(d.empleados, v.empleadoId)} ya tiene una cita a esa hora. Elige otro horario.`;
+          const mueve = !editar || editar.fecha !== v.fecha || editar.hora !== v.hora || editar.empleadoId !== v.empleadoId || editar.servicioId !== s.id;
+          const no = mueve && editar?.estado !== "cancelada" && impedimento(d, v.empleadoId, v.fecha, v.hora, editar?.servicioId === s.id ? editar.duracion : s.duracion, editar?.id);
+          if (no) return no;
           const datos = { clienteId: v.clienteId, servicioId: v.servicioId, empleadoId: v.empleadoId, fecha: v.fecha, hora: v.hora, notas: v.notas, ...(editar?.servicioId === s.id ? { duracion: editar.duracion, precio: editar.precio } : { duracion: s.duracion, precio: s.precio }) };
           setDia(v.fecha);
           return cambiar((x) => editar
@@ -191,9 +199,9 @@ export function Empleados() {
         const top = d.servicios.map((s) => ({ n: s.nombre, v: citas.filter((c) => c.servicioId === s.id).length })).filter((x) => x.v).sort((a, b) => b.v - a.v).slice(0, 3);
         const k = admin ? e.kpis : undefined;
         return (
-          <Bloque key={e.id} titulo={<span className="flex items-center gap-3"><span className="h-3.5 w-3.5 shrink-0 rounded-full" style={{ background: e.color }} />{e.nombre}{!e.activo && <Etiqueta>Inactivo</Etiqueta>}</span>} desc={e.puesto}
+          <Bloque key={e.id} titulo={<span className="flex items-center gap-3"><Foto de={e} />{e.nombre}{!e.activo && <Etiqueta>Inactivo</Etiqueta>}</span>} desc={e.puesto}
             extra={<div className="flex flex-wrap items-center gap-3">{k && <div className="sm:text-right"><p className="text-sm text-muted-foreground">Bono Ganado</p><p className="text-2xl font-bold text-primary">{pesos(k.bono)}</p><p className="text-xs text-muted-foreground">de {pesos(k.bonoMax)}</p></div>}
-              {admin && <Boton variante="outline" tam="sm" aria-label={`Agenda y comisiones de ${e.nombre}`} onClick={() => setVer(e)}>Agenda y comisiones</Boton>}
+              {admin && <Boton variante="outline" tam="sm" aria-label={`Perfil y agenda de ${e.nombre}`} onClick={() => setVer(e)}>Perfil y agenda</Boton>}
               {admin && <Boton variante="outline" tam="sm" aria-label={`Editar KPIs de ${e.nombre}`} onClick={() => setKpi(e)}>KPIs</Boton>}
               {admin && <Boton variante="outline" tam="icon" aria-label={`Editar a ${e.nombre}`} onClick={() => setForm(e)}><Pencil className="h-4 w-4" /></Boton>}</div>}>
             <div className="grid gap-5 border-b pb-5 sm:grid-cols-2">
@@ -212,7 +220,7 @@ export function Empleados() {
         campos={[{ k: "nombre", label: "Nombre", ejemplo: "Nombre completo" }, { k: "puesto", label: "Puesto", ejemplo: "Ej. Estilista" }, { k: "comision", label: "Comisión (%)", tipo: "number", min: 0, max: 100, paso: "0.5" }, { k: "color", label: "Color en la agenda", tipo: "color" }, { k: "activo", label: "Estado", tipo: "select", opciones: [["si", "Activo, recibe citas"], ["no", "Inactivo, no recibe citas"]] }]}
         onGuardar={(v) => {
           const datos = { nombre: v.nombre, puesto: v.puesto, comision: Number(v.comision), color: v.color, activo: v.activo === "si" };
-          return cambiar((x) => ({ ...x, empleados: editar ? x.empleados.map((e) => (e.id === editar.id ? { ...e, ...datos } : e)) : [...x.empleados, { ...datos, id: nuevoId() }] }), editar ? "Profesional actualizada" : "Profesional agregada");
+          return cambiar((x) => ({ ...x, empleados: editar ? x.empleados.map((e) => (e.id === editar.id ? { ...e, ...datos } : e)) : [...x.empleados, { ...datos, id: nuevoId(), horario: null, espera: 0, foto: "" }] }), editar ? "Profesional actualizada" : "Profesional agregada");
         }} />}
       {ver && <PanelEnVentana yo={ver} onCerrar={() => setVer(null)} />}
       {kpi && <Formulario titulo={`KPIs de ${kpi.nombre}`} desc="Indicadores del período y bono. Solo los ve la administración." onCerrar={() => setKpi(null)}
@@ -416,7 +424,7 @@ export function Contabilidad() {
         const ingreso = m.tipo === "ingreso", I = ingreso ? TrendingUp : TrendingDown;
         return (
           <div key={m.id} className="flex items-center justify-between gap-4 rounded-lg border p-4">
-            <div className="flex min-w-0 items-center gap-4"><span className={cx("rounded-full p-2", ingreso ? "bg-green-100 text-green-700" : "bg-red-100 text-red-700")}><I className="h-4 w-4" /></span><div className="min-w-0"><p className="font-medium">{m.concepto}</p><p className="text-sm text-muted-foreground">{fechaTexto(m.fecha)}</p></div></div>
+            <div className="flex min-w-0 items-center gap-4"><span className={cx("rounded-full p-2", ingreso ? "bg-green-100 text-green-700" : "bg-red-100 text-red-700")}><I className="h-4 w-4" /></span><div className="min-w-0"><p className="font-medium">{m.concepto}</p><p className="text-sm text-muted-foreground">{fechaTexto(m.fecha)}{m.medio && ` · ${medioTexto(m.medio)}`}</p></div></div>
             <div className="flex shrink-0 items-center gap-3"><p className={cx("text-lg font-bold", ingreso ? "text-green-700" : "text-red-700")}>{ingreso ? "+" : "-"}{pesos(m.monto)}</p>
               {!m.citaId && !m.ventaId && <Boton variante="outline" tam="icon" aria-label={`Eliminar ${m.concepto}`} title="Eliminar" onClick={() => setBorrar(m)}><Trash2 className="h-4 w-4 text-destructive" /></Boton>}</div>
           </div>);

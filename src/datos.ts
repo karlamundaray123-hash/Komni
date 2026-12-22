@@ -11,7 +11,13 @@ export interface Kpis {
   asistencia: number; asistenciaObj: number; conciliacion: number; conciliacionObj: number;
   nuevos: number; nuevosObj: number; venta: number; ventaObj: number; bono: number; bonoMax: number;
 }
-export interface Empleado { id: string; nombre: string; puesto: string; color: string; comision: number; kpis?: Kpis | null; activo: boolean }
+export interface Empleado { id: string; nombre: string; puesto: string; color: string; comision: number; kpis?: Kpis | null; activo: boolean; /** Siete días desde el domingo: ["09:00","18:00"], o null si descansa. Sin definir, atiende todos los días. */ horario: Horario | null; /** Minutos entre un turno y el siguiente. */ espera: number; foto: string }
+export interface Propina { id: string; empleadoId: string; fecha: string; monto: number; nota: string; medio: Medio | ""; citaId?: string | null }
+export interface Ausencia { id: string; empleadoId: string; fecha: string; desde: string; hasta: string; motivo: string }
+export interface Cuenta { tipo: "corriente" | "ahorro"; banco: string; titular: string; cbu: string; alias: string }
+export interface Google { gtm: string; ga: string }
+/** `google` y `mercadopago` solo llegan a la administración. De la clave de Mercado Pago solo llegan las últimas letras. */
+export interface Ajustes { cuentas: Cuenta[]; google?: Google; mercadopago?: { publica: string; termina: string } }
 export interface Cliente { id: string; nombre: string; email: string; telefono: string; notas: string; creado: string; cumpleanos: string }
 export interface Cita {
   id: string; clienteId: string; empleadoId: string; servicioId: string;
@@ -25,7 +31,7 @@ export interface Proveedor {
   categoria: string; ubicacion: string; estado: "activo" | "inactivo";
 }
 export interface Orden { id: string; fecha: string; proveedorId: string; productos: number; total: number; estado: EstadoOrden; entrega: string }
-export interface Movimiento { id: string; fecha: string; concepto: string; tipo: "ingreso" | "egreso"; monto: number; citaId?: string | null; ventaId?: string | null }
+export interface Movimiento { id: string; fecha: string; concepto: string; tipo: "ingreso" | "egreso"; monto: number; medio?: Medio | ""; citaId?: string | null; ventaId?: string | null }
 export interface Venta { id: string; clienteId: string; productoId: string | null; producto: string; fecha: string; cantidad: number; precio: number }
 export interface Campana {
   id: string; nombre: string; plataforma: Plataforma; estado: "activa" | "completada";
@@ -36,7 +42,7 @@ export interface Registro { id: string; fecha: string; usuario: string; accion: 
 
 export interface Datos {
   servicios: Servicio[]; empleados: Empleado[]; clientes: Cliente[]; citas: Cita[]; productos: Producto[]; ventas: Venta[];
-  proveedores: Proveedor[]; ordenes: Orden[]; movimientos: Movimiento[]; campanas: Campana[];
+  proveedores: Proveedor[]; ordenes: Orden[]; movimientos: Movimiento[]; campanas: Campana[]; propinas: Propina[]; ausencias: Ausencia[]; ajustes: Ajustes;
   usuarios: Usuario[]; registros: Registro[];
 }
 
@@ -55,23 +61,44 @@ export const pesos = (n: number) => `$${n.toLocaleString("es-AR", { maximumFract
 export const nuevoId = () => crypto.randomUUID();
 export const minutos = (h: string) => { const [a, b] = h.split(":").map(Number); return a * 60 + b; };
 
-/** Horarios de atención: de 9:00 a 19:30, cada media hora. */
-export const HORARIOS = Array.from({ length: 22 }, (_, i) => `${dos(9 + Math.floor(i / 2))}:${i % 2 ? "30" : "00"}`);
+/** Horas que se pueden elegir: de 7:00 a 21:30, cada media hora. */
+export const horaDe = (m: number) => `${dos(Math.floor(m / 60))}:${dos(m % 60)}`;
+export const HORARIOS = Array.from({ length: 30 }, (_, i) => horaDe(420 + i * 30));
+export type Horario = ([string, string] | null)[];
+export type Medio = "efectivo" | "transferencia" | "mercadopago" | "tarjeta";
+export const MEDIOS: [Medio, string][] = [["efectivo", "Efectivo"], ["transferencia", "Transferencia"], ["mercadopago", "Mercado Pago"], ["tarjeta", "Tarjeta"]];
+export const medioTexto = (m?: string) => MEDIOS.find(([k]) => k === m)?.[1] ?? "";
 
-/** ¿La profesional está libre durante todo el servicio? */
-export function estaLibre(d: Datos, empleadoId: string, fecha: string, hora: string, duracion: number, omitir?: string) {
-  const ini = minutos(hora);
-  return !d.citas.some((c) => {
-    if (c.id === omitir || c.empleadoId !== empleadoId || c.fecha !== fecha || c.estado === "cancelada") return false;
-    const otra = minutos(c.hora);
-    return ini < otra + c.duracion && otra < ini + duracion;
-  });
+type Agenda = Pick<Empleado, "nombre" | "horario" | "espera">;
+/** Desde y hasta qué minuto atiende ese día, o null si descansa. */
+export function jornada(e: Pick<Empleado, "horario">, fecha: string): [number, number] | null {
+  if (!e.horario) return [540, 1200];
+  const j = e.horario[aFecha(fecha).getDay()];
+  return j && [minutos(j[0]), minutos(j[1])];
+}
+export function atiende(e: Pick<Empleado, "horario">, fecha: string, hora: string, duracion: number) {
+  const j = jornada(e, fecha), ini = minutos(hora);
+  return !!j && ini >= j[0] && (e.horario ? ini + duracion <= j[1] : ini < j[1]);
+}
+/** Por qué no se puede dar ese turno, o nada si se puede. El servidor revisa lo mismo. */
+export function impedimento(d: Datos, empleadoId: string, fecha: string, hora: string, duracion: number, omitir?: string): string | undefined {
+  const e: Agenda | undefined = d.empleados.find((x) => x.id === empleadoId), ini = minutos(hora), fin = ini + duracion;
+  if (!e) return "Elige una profesional.";
+  const j = jornada(e, fecha);
+  if (!j) return `${e.nombre} descansa ese día. Elige otra fecha.`;
+  if (e.horario && !atiende(e, fecha, hora, duracion)) return `${e.nombre} atiende de ${horaDe(j[0])} a ${horaDe(j[1])} ese día. Elige otro horario.`;
+  if (d.ausencias.some((a) => a.empleadoId === empleadoId && a.fecha === fecha && ini < minutos(a.hasta) && minutos(a.desde) < fin)) return `${e.nombre} no está disponible a esa hora. Elige otro horario.`;
+  if (d.citas.some((c) => c.id !== omitir && c.empleadoId === empleadoId && c.fecha === fecha && c.estado !== "cancelada" && ini < minutos(c.hora) + c.duracion + e.espera && minutos(c.hora) < fin + e.espera))
+    return `${e.nombre} ya tiene una cita a esa hora${e.espera ? `, contando los ${e.espera} minutos de espera entre turnos` : ""}. Elige otro horario.`;
 }
 
 /** Una cita finalizada suma su precio como ingreso; si deja de estarlo, el ingreso se quita. */
 export function cambiarEstado(d: Datos, id: string, estado: EstadoCita): Datos {
   const cita = d.citas.find((c) => c.id === id);
   if (!cita) return d;
+  // Si ya estaba cobrado, se conserva el cobro tal como se hizo en la caja.
+  const cobro = d.movimientos.find((m) => m.citaId === id);
+  if (cobro && estado === "finalizada" && cita.estado === "finalizada") return { ...d, movimientos: d.movimientos.map((m) => (m === cobro && m.monto !== cita.precio ? { ...m, monto: cita.precio } : m)) };
   const movimientos = d.movimientos.filter((m) => m.citaId !== id);
   if (estado === "finalizada") {
     const s = d.servicios.find((x) => x.id === cita.servicioId);
@@ -80,6 +107,8 @@ export function cambiarEstado(d: Datos, id: string, estado: EstadoCita): Datos {
   }
   return { ...d, movimientos, citas: d.citas.map((c) => (c.id === id ? { ...c, estado } : c)) };
 }
+
+export const DIAS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
 
 /* ---------- Conexión con el servidor ---------- */
 export class Falla extends Error { constructor(mensaje: string, public estado: number) { super(mensaje); } }
@@ -123,6 +152,12 @@ export interface Contexto {
   cuenta: (x: Record<string, unknown>, exito: string) => Promise<string | void>;
   /** La clienta guarda su propio cumpleaños. */
   cumpleanos: (fecha: string) => Promise<string | void>;
+  /** Horario, tiempo de espera y foto de una profesional. */
+  perfil: (x: { empleadoId: string; horario?: Horario; espera?: number; foto?: string }, exito: string) => Promise<string | void>;
+  ausencia: (x: { empleadoId: string; fecha?: string; desde?: string; hasta?: string; motivo?: string; borrar?: string }, exito: string) => Promise<string | void>;
+  cobrar: (x: { citas: string[]; propinas: Record<string, number>; medio: Medio }, exito: string) => Promise<string | void>;
+  ajustar: (x: Record<string, unknown>, exito: string) => Promise<string | void>;
+  propina: (x: { empleadoId: string; fecha?: string; monto?: number; nota?: string; borrar?: string }, exito: string) => Promise<string | void>;
   avisar: (texto: string) => void;
 }
 export const Ctx = createContext<Contexto>(null!);

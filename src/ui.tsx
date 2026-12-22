@@ -40,6 +40,10 @@ export const Encabezado = ({ titulo, desc, children }: { titulo: string; desc: s
   </div>
 );
 
+export const Foto = ({ de, className = "h-10 w-10 text-sm" }: { de: { id: string; nombre: string; color: string; foto?: string }; className?: string }) => de.foto
+  ? <img src={`/api/foto?de=${encodeURIComponent(de.id)}&v=${de.foto}`} alt="" className={cx("shrink-0 rounded-full object-cover", className)} />
+  : <span aria-hidden className={cx("flex shrink-0 items-center justify-center rounded-full font-semibold text-white", className)} style={{ background: de.color }}>{de.nombre[0]}</span>;
+
 export const Cifra = ({ nombre, valor, nota, icono: I, tono }: { nombre: string; valor: ReactNode; nota?: ReactNode; icono?: LucideIcon; tono?: string }) => (
   <Tarjeta className="p-5 sm:p-6">
     <div className="flex items-start justify-between gap-2"><p className="text-sm font-medium text-muted-foreground">{nombre}</p>{I && <span className="-mr-1 -mt-1 rounded-md bg-accent/20 p-2 text-primary"><I className="h-4 w-4" aria-hidden /></span>}</div>
@@ -102,7 +106,7 @@ export function Dialogo({ titulo, desc, onCerrar, ancho = "max-w-lg", children }
 export const claseCampo = "w-full rounded-md border border-input bg-background px-3 text-base placeholder:text-muted-foreground/80 sm:text-sm";
 
 export interface Campo {
-  k: string; label: string; tipo?: "text" | "email" | "tel" | "number" | "date" | "textarea" | "select" | "color";
+  k: string; label: string; tipo?: "text" | "email" | "tel" | "number" | "date" | "textarea" | "select" | "color" | "password";
   opciones?: [string, string][]; opcional?: boolean; ejemplo?: string; min?: number; max?: number; paso?: string; si?: (v: Valores) => boolean;
 }
 export type Valores = Record<string, string>;
@@ -134,7 +138,7 @@ export function Formulario({ titulo, desc, campos, inicial = {}, boton = "Guarda
               <label htmlFor={p.id} className="text-sm font-medium">{c.label}{c.opcional && <span className="font-normal text-muted-foreground"> (opcional)</span>}</label>
               {c.tipo === "textarea" ? <textarea {...p} rows={3} maxLength={500} placeholder={c.ejemplo} className={cx(claseCampo, "py-2")} />
                 : c.tipo === "select" ? <select {...p} className={cx(claseCampo, "h-11")}><option value="" disabled>Selecciona una opción</option>{c.opciones!.map(([a, b]) => <option key={a} value={a}>{b}</option>)}</select>
-                : <input {...p} type={c.tipo ?? "text"} min={c.min} max={c.max} step={c.paso} maxLength={255} placeholder={c.ejemplo} className={cx(claseCampo, "h-11", c.tipo === "color" && "p-1")} />}
+                : <input {...p} type={c.tipo ?? "text"} autoComplete={c.tipo === "password" ? "new-password" : undefined} min={c.min} max={c.max} step={c.paso} maxLength={255} placeholder={c.ejemplo} className={cx(claseCampo, "h-11", c.tipo === "color" && "p-1")} />}
             </div>
           );
         })}
@@ -166,7 +170,7 @@ export function Meses({ mes, onMes }: { mes: string; onMes: (m: string) => void 
   );
 }
 
-export function Calendario({ valor, onDia, marcas, desde }: { valor?: string; onDia: (d: string) => void; marcas?: Set<string>; desde?: string }) {
+export function Calendario({ valor, onDia, marcas, desde, cerrado }: { valor?: string; onDia: (d: string) => void; marcas?: Set<string>; desde?: string; cerrado?: (f: string) => boolean }) {
   const [mes, setMes] = useState((valor ?? hoy()).slice(0, 7));
   const primero = aFecha(`${mes}-01`);
   const huecos = (primero.getDay() + 6) % 7;
@@ -181,7 +185,7 @@ export function Calendario({ valor, onDia, marcas, desde }: { valor?: string; on
           const f = iso(new Date(primero.getFullYear(), primero.getMonth(), i + 1));
           const marca = marcas?.has(f);
           return (
-            <button key={f} type="button" disabled={!!desde && f < desde} aria-pressed={f === valor} onClick={() => onDia(f)}
+            <button key={f} type="button" disabled={(!!desde && f < desde) || !!cerrado?.(f)} aria-pressed={f === valor} onClick={() => onDia(f)}
               aria-label={fechaTexto(f, { weekday: "long", day: "numeric", month: "long" }) + (marca ? ", con citas" : "")}
               className={cx("relative h-11 rounded-md text-sm transition-colors disabled:opacity-35",
                 f === valor ? "bg-primary font-semibold text-primary-foreground" : marca ? "bg-primary/10 font-semibold hover:bg-primary/20" : "hover:bg-secondary",

@@ -1,7 +1,7 @@
-import { useState, type FormEvent } from "react";
-import { BarChart3, Cake, Calendar, CalendarClock, Copy, Package, Plus, ShoppingBag, TrendingUp, Users, Wallet } from "lucide-react";
-import { claveValida, fechaTexto, hoy, mesActual, pesos, REGLA_CLAVE, useKomni, type Cita, type Empleado, type Rol, type Usuario, type Venta } from "../datos";
-import { Barras, Bloque, Boton, Cifra, claseCampo, Confirmar, cx, Dialogo, Encabezado, Etiqueta, Formulario, mayus, Meses, Tarjeta, TONO_CITA, Vacio, type Tono } from "../ui";
+import { useState, type ChangeEvent, type FormEvent } from "react";
+import { BarChart3, Cake, Calendar, CalendarClock, Camera, Clock, Coffee, Copy, HandCoins, Package, Plus, ShoppingBag, Trash2, TrendingUp, Users, Wallet } from "lucide-react";
+import { atiende, claveValida, DIAS, fechaTexto, HORARIOS, hoy, medioTexto, mesActual, minutos, pesos, REGLA_CLAVE, useKomni, type Cita, type Empleado, type Horario, type Propina, type Rol, type Usuario, type Venta } from "../datos";
+import { Barras, Bloque, Boton, Cifra, claseCampo, Confirmar, cx, Dialogo, Encabezado, Etiqueta, Formulario, Foto, mayus, Meses, Tarjeta, TONO_CITA, Vacio, type Tono } from "../ui";
 
 /* ================= Reportes ================= */
 type Tabla = { columnas: string[]; filas: (string | number)[][] };
@@ -61,7 +61,7 @@ export function Reportes() {
 export const ROLES: Record<Rol, { t: string; tono: Tono; info: string }> = {
   admin: { t: "Administrador", tono: "rojo", info: "Ve y administra todo, incluidos los usuarios, las comisiones y los KPIs." },
   staff: { t: "Empleado", tono: "marca", info: "Ve Turnos, CRM y ERP. No ve comisiones, KPIs ni Configuraciones." },
-  professional: { t: "Profesional", tono: "azul", info: "Solo ve Configuraciones, con su propia agenda y sus comisiones." },
+  professional: { t: "Profesional", tono: "azul", info: "Solo ve Configuraciones, con su perfil, su agenda, sus comisiones y sus propinas." },
   customer: { t: "Cliente", tono: "gris", info: "Solo ve su propio historial de visitas, servicios y productos, y puede poner su cumpleaños." },
 };
 const OPC_ROL = Object.entries(ROLES).map(([k, v]) => [k, v.t] as [string, string]);
@@ -95,7 +95,7 @@ export function Usuarios() {
               <select aria-label={`Rol de ${u.email}`} value={u.rol} disabled={yo} className={cx(claseCampo, "h-10 disabled:opacity-60")} onChange={(ev) => directo({ accion: "rol", id: u.id, rol: ev.target.value }, "Rol actualizado")}>{OPC_ROL.map(([a, b]) => <option key={a} value={a}>{b}</option>)}</select>
               {u.rol === "customer" ? <div className="flex flex-wrap items-center justify-between gap-2 text-sm"><span className={k ? "" : "text-muted-foreground"}>{k ? k.nombre : "Sin vincular"}</span><Boton variante="outline" tam="sm" onClick={() => setVincular(u)}>{k ? "Cambiar" : "Vincular"}</Boton></div> : u.rol === "professional" ? <div className="flex flex-wrap items-center justify-between gap-2 text-sm"><span className={e ? "" : "text-muted-foreground"}>{e ? `${e.nombre} · ${e.comision}%` : "Sin vincular"}</span><Boton variante="outline" tam="sm" onClick={() => setVincular(u)}>{e ? "Editar" : "Vincular"}</Boton></div> : <span className="hidden text-sm text-muted-foreground lg:block">Sin ficha de profesional</span>}
             </div>
-            {!yo && <div className="flex flex-wrap gap-2 border-t pt-3">{e && <Boton variante="outline" tam="sm" onClick={() => setVer(e)}><CalendarClock className="h-4 w-4" />Agenda y comisiones</Boton>}<Boton variante="ghost" tam="sm" onClick={() => setClave(u)}>Nueva contraseña</Boton>{u.activo ? <Boton variante="ghost" tam="sm" onClick={() => setCerrar(u)}>Quitar acceso</Boton> : <Boton variante="ghost" tam="sm" onClick={() => directo({ accion: "activo", id: u.id, activo: true }, "Acceso devuelto")}>Devolver acceso</Boton>}</div>}
+            {!yo && <div className="flex flex-wrap gap-2 border-t pt-3">{e && <Boton variante="outline" tam="sm" onClick={() => setVer(e)}><CalendarClock className="h-4 w-4" />Perfil y agenda</Boton>}<Boton variante="ghost" tam="sm" onClick={() => setClave(u)}>Nueva contraseña</Boton>{u.activo ? <Boton variante="ghost" tam="sm" onClick={() => setCerrar(u)}>Quitar acceso</Boton> : <Boton variante="ghost" tam="sm" onClick={() => directo({ accion: "activo", id: u.id, activo: true }, "Acceso devuelto")}>Devolver acceso</Boton>}</div>}
           </div>);
       })}</div></Bloque>
       <Tarjeta className="border-accent/50 bg-accent/10 p-5 sm:p-6"><h3 className="mb-3 text-lg font-semibold">Información sobre Roles</h3><dl className="space-y-2 text-sm">{Object.values(ROLES).map((r) => <div key={r.t}><dt className="inline font-semibold">{r.t}: </dt><dd className="inline">{r.info}</dd></div>)}</dl></Tarjeta>
@@ -159,16 +159,16 @@ export function Comisiones() {
   const filas = d.empleados.map((e) => {
     const hechas = d.citas.filter((c) => c.empleadoId === e.id && c.estado === "finalizada" && c.fecha.startsWith(mes));
     const ventas = hechas.reduce((s, c) => s + c.precio, 0);
-    return { e, turnos: hechas.length, ventas, monto: Math.round(ventas * e.comision) / 100, pago: d.movimientos.find((m) => m.id === idPago(e)) };
-  }).filter((f) => f.e.activo || f.turnos || f.pago);
+    return { e, turnos: hechas.length, ventas, monto: Math.round(ventas * e.comision) / 100, pago: d.movimientos.find((m) => m.id === idPago(e)), propinas: d.propinas.filter((p) => p.empleadoId === e.id && p.fecha.startsWith(mes)).reduce((s, p) => s + p.monto, 0) };
+  }).filter((f) => f.e.activo || f.turnos || f.pago || f.propinas);
   const total = filas.reduce((s, f) => s + f.monto, 0), pagado = filas.reduce((s, f) => s + (f.pago?.monto ?? 0), 0);
   return (
     <div className="space-y-6">
       <Encabezado titulo="Comisiones" desc="Lo que corresponde a cada profesional por sus turnos finalizados"><Meses mes={mes} onMes={setMes} /></Encabezado>
       <div className="grid gap-4 sm:grid-cols-3"><Cifra nombre="Comisiones del mes" valor={pesos(total)} icono={Wallet} /><Cifra nombre="Pagado" valor={pesos(pagado)} /><Cifra nombre="Vendido en servicios" valor={pesos(filas.reduce((s, f) => s + f.ventas, 0))} /></div>
-      <Bloque titulo="Por profesional" desc="El porcentaje se cambia en Configuraciones, dentro de Profesionales."><div className="space-y-3">{filas.map(({ e, turnos, ventas, monto, pago }) => (
+      <Bloque titulo="Por profesional" desc="El porcentaje se cambia en Configuraciones, dentro de Profesionales."><div className="space-y-3">{filas.map(({ e, turnos, ventas, monto, pago, propinas }) => (
         <div key={e.id} className="flex flex-wrap items-center justify-between gap-4 rounded-lg border p-4">
-          <div className="min-w-0"><p className="flex flex-wrap items-center gap-2 font-medium">{e.nombre}{pago && <Etiqueta tono="verde">Pagada: {pesos(pago.monto)}</Etiqueta>}</p><p className="text-sm text-muted-foreground">{turnos} {turnos === 1 ? "turno" : "turnos"} · {pesos(ventas)} · {e.comision}%</p>
+          <div className="min-w-0"><p className="flex flex-wrap items-center gap-2 font-medium">{e.nombre}{pago && <Etiqueta tono="verde">Pagada: {pesos(pago.monto)}</Etiqueta>}</p><p className="text-sm text-muted-foreground">{turnos} {turnos === 1 ? "turno" : "turnos"} · {pesos(ventas)} · {e.comision}%</p>{propinas > 0 && <p className="text-sm text-muted-foreground">Propinas, aparte: {pesos(propinas)}</p>}
             {pago && pago.monto !== monto && <p className="mt-1 text-sm text-amber-700">El cálculo cambió después del pago. Para corregirlo, elimina el pago en Cobros y pagos y regístralo de nuevo.</p>}</div>
           <div className="flex flex-wrap items-center gap-3"><p className="text-xl font-bold text-primary">{pesos(monto)}</p><Boton variante="outline" tam="sm" onClick={() => setVer(e)}>Ver detalle</Boton>{!pago && monto > 0 && <Boton tam="sm" onClick={() => setPagar({ e, monto })}>Registrar pago</Boton>}</div>
         </div>))}</div>{!filas.length && <Vacio>Agrega primero a tus profesionales en Configuraciones.</Vacio>}</Bloque>
@@ -204,14 +204,109 @@ export function MiPanel() {
 }
 
 /** Agenda y comisiones de una profesional: lo que ve ella, y lo que ve la administración al abrir su ficha. */
-export const PanelEnVentana = ({ yo, onCerrar }: { yo: Empleado; onCerrar: () => void }) => <Dialogo titulo="Agenda y comisiones" ancho="max-w-4xl" onCerrar={onCerrar}><Panel yo={yo} deOtra /></Dialogo>;
+export const PanelEnVentana = ({ yo, onCerrar }: { yo: Empleado; onCerrar: () => void }) => <Dialogo titulo="Perfil y agenda" ancho="max-w-4xl" onCerrar={onCerrar}><Panel yo={yo} deOtra /></Dialogo>;
 
-function Panel({ yo, deOtra }: { yo: Empleado; deOtra?: boolean }) {
+/** Recorta la imagen al centro y la achica: así pesa poco y no lleva datos de la cámara ni el lugar. */
+async function cuadrada(archivo: File) {
+  const img = await createImageBitmap(archivo), lado = Math.min(img.width, img.height), t = document.createElement("canvas");
+  t.width = t.height = 320;
+  const x = t.getContext("2d")!;
+  x.fillStyle = "#fff"; x.fillRect(0, 0, 320, 320);
+  x.drawImage(img, (img.width - lado) / 2, (img.height - lado) / 2, lado, lado, 0, 0, 320, 320);
+  return t.toDataURL("image/jpeg", 0.85);
+}
+
+function CambiarFoto({ yo }: { yo: Empleado }) {
+  const { perfil, avisar } = useKomni();
+  const [ocupado, setOcupado] = useState(false);
+  const guardar = async (foto: string, exito: string) => { setOcupado(true); const e = await perfil({ empleadoId: yo.id, foto }, exito); if (e) avisar(e); setOcupado(false); };
+  const elegir = async (ev: ChangeEvent<HTMLInputElement>) => {
+    const a = ev.target.files?.[0]; ev.target.value = "";
+    if (!a) return;
+    try { await guardar(await cuadrada(a), "Foto guardada"); } catch { avisar("No pudimos abrir esa imagen. Prueba con una JPG o PNG."); }
+  };
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm font-medium text-primary">
+      <label className={cx("flex cursor-pointer items-center gap-1.5 rounded underline-offset-4 focus-within:ring-2 focus-within:ring-ring hover:underline", ocupado && "pointer-events-none opacity-60")}><Camera className="h-4 w-4" />{ocupado ? "Guardando..." : yo.foto ? "Cambiar foto" : "Agregar foto"}<input type="file" accept="image/*" className="sr-only" disabled={ocupado} onChange={elegir} /></label>
+      {yo.foto && <button type="button" disabled={ocupado} className="underline-offset-4 hover:underline" onClick={() => guardar("", "Foto quitada")}>Quitar</button>}
+      <span className="w-full text-xs font-normal text-muted-foreground">La foto se muestra en las reservas en línea.</span>
+    </div>
+  );
+}
+
+const SEMANA = [1, 2, 3, 4, 5, 6, 0];
+const FINES = [...HORARIOS.slice(1), "22:00"];
+
+function MiHorario({ yo, turnos }: { yo: Empleado; turnos: Cita[] }) {
+  const { perfil } = useKomni();
+  const inicial = (): Horario => yo.horario ?? DIAS.map(() => ["09:00", "20:00"]);
+  const [h, setH] = useState(inicial), [espera, setEspera] = useState(yo.espera), [error, setError] = useState(""), [ocupado, setOcupado] = useState(false);
+  const poner = (n: number, v: Horario[number]) => { setError(""); setH(h.map((x, i) => (i === n ? v : x))); };
+  const igual = !!yo.horario && JSON.stringify(h) === JSON.stringify(yo.horario) && espera === yo.espera;
+  const quedan = igual ? 0 : turnos.filter((c) => !atiende({ horario: h }, c.fecha, c.hora, c.duracion)).length;
+  const guardar = async () => {
+    if (!h.some(Boolean)) return setError("Deja al menos un día de trabajo.");
+    const mal = h.findIndex((x) => x && x[0] >= x[1]);
+    if (mal >= 0) return setError(`El ${DIAS[mal]} tiene que terminar después de empezar.`);
+    setOcupado(true); setError((await perfil({ empleadoId: yo.id, horario: h, espera }, "Horario guardado")) || ""); setOcupado(false);
+  };
+  const campo = cx(claseCampo, "h-10 !w-24");
+  return (
+    <Bloque titulo={<span className="flex items-center gap-2"><Clock className="h-5 w-5 text-primary" />{"Días y horario de trabajo"}</span>} desc="Se repite todas las semanas. Fuera de este horario no se dan turnos ni se reserva en línea.">
+      <ul className="divide-y rounded-lg border">{SEMANA.map((n) => { const x = h[n]; return (
+        <li key={n} className="flex min-h-16 flex-wrap items-center justify-between gap-x-4 gap-y-2 p-3">
+          <label className="flex cursor-pointer items-center gap-3 text-sm font-medium"><input type="checkbox" className="h-4 w-4 accent-[#005B73]" checked={!!x} onChange={() => poner(n, x ? null : ["09:00", "20:00"])} />{mayus(DIAS[n])}</label>
+          {x ? <div className="flex items-center gap-2 text-sm"><select aria-label={`${mayus(DIAS[n])}, desde`} value={x[0]} onChange={(e) => poner(n, [e.target.value, x[1]])} className={campo}>{HORARIOS.map((o) => <option key={o}>{o}</option>)}</select>a<select aria-label={`${mayus(DIAS[n])}, hasta`} value={x[1]} onChange={(e) => poner(n, [x[0], e.target.value])} className={campo}>{FINES.map((o) => <option key={o}>{o}</option>)}</select></div> : <span className="text-sm text-muted-foreground">Descansa</span>}
+        </li>); })}</ul>
+      <div className="mt-4 flex flex-wrap items-center gap-3"><label htmlFor={`espera-${yo.id}`} className="text-sm font-medium">Tiempo de espera entre un turno y otro</label><select id={`espera-${yo.id}`} value={espera} onChange={(e) => setEspera(Number(e.target.value))} className={cx(claseCampo, "h-10 !w-40")}>{[...new Set([0, 5, 10, 15, 20, 30, 45, 60, yo.espera])].sort((a, b) => a - b).map((m) => <option key={m} value={m}>{m ? `${m} minutos` : "Sin espera"}</option>)}</select></div>
+      {quedan > 0 && <p className="mt-3 text-sm text-amber-700">{quedan === 1 ? "Hay 1 turno agendado que queda" : `Hay ${quedan} turnos agendados que quedan`} fuera de este horario. No se cancelan: hay que moverlos desde la Agenda.</p>}
+      {error && <p role="alert" className="mt-3 text-sm font-medium text-destructive">{error}</p>}
+      <div className="mt-4"><Boton disabled={ocupado || igual} onClick={guardar}>Guardar horario</Boton></div>
+    </Bloque>
+  );
+}
+
+function Ausencias({ yo, turnos }: { yo: Empleado; turnos: Cita[] }) {
+  const { d, ausencia, avisar } = useKomni();
+  const [nueva, setNueva] = useState(false);
+  const lista = d.ausencias.filter((a) => a.empleadoId === yo.id && a.fecha >= hoy()).sort((a, b) => (a.fecha + a.desde).localeCompare(b.fecha + b.desde));
+  const choca = (f: string, a: string, b: string) => turnos.filter((c) => c.fecha === f && minutos(c.hora) < minutos(b) && minutos(a) < minutos(c.hora) + c.duracion).length;
+  return (
+    <Bloque titulo={<span className="flex items-center gap-2"><Coffee className="h-5 w-5 text-primary" />Ausencias</span>} desc="Horas en las que no atiende, dentro de su horario. No se podrá reservar en ese rato." extra={<Boton variante="outline" onClick={() => setNueva(true)}><Plus className="h-4 w-4" />Agregar ausencia</Boton>}>
+      {lista.length ? <ul className="divide-y rounded-lg border">{lista.map((a) => { const n = choca(a.fecha, a.desde, a.hasta); return (
+        <li key={a.id} className="flex items-center justify-between gap-4 p-4 text-sm"><div className="min-w-0"><p className="font-medium">{mayus(fechaTexto(a.fecha, { weekday: "long", day: "numeric", month: "long" }))}, de {a.desde} a {a.hasta}</p>{a.motivo && <p className="break-words text-muted-foreground">{a.motivo}</p>}{n > 0 && <p className="text-amber-700">{n === 1 ? "Hay 1 turno agendado" : `Hay ${n} turnos agendados`} en ese rato. Hay que moverlos desde la Agenda.</p>}</div>
+          <Boton variante="outline" tam="icon" aria-label={`Eliminar ausencia del ${fechaTexto(a.fecha)}`} onClick={() => ausencia({ empleadoId: yo.id, borrar: a.id }, "Ausencia eliminada").then((e) => e && avisar(e))}><Trash2 className="h-4 w-4 text-destructive" /></Boton></li>); })}</ul> : <Vacio>No hay ausencias próximas.</Vacio>}
+      {nueva && <Formulario titulo="Agregar ausencia" inicial={{ fecha: hoy() }} onCerrar={() => setNueva(false)}
+        campos={[{ k: "fecha", label: "Fecha", tipo: "date" }, { k: "desde", label: "Desde", tipo: "select", opciones: HORARIOS.map((x) => [x, x]) }, { k: "hasta", label: "Hasta", tipo: "select", opciones: FINES.map((x) => [x, x]) }, { k: "motivo", label: "Motivo", opcional: true, ejemplo: "Solo lo ven la profesional y la administración" }]}
+        onGuardar={(v) => ausencia({ empleadoId: yo.id, fecha: v.fecha, desde: v.desde, hasta: v.hasta, motivo: v.motivo.slice(0, 200) }, "Ausencia guardada")} />}
+    </Bloque>
+  );
+}
+
+function Propinas({ yo, mes, onMes, deOtra }: { yo: Empleado; mes: string; onMes: (m: string) => void; deOtra?: boolean }) {
+  const { d, propina } = useKomni();
+  const [nueva, setNueva] = useState(false), [borrar, setBorrar] = useState<Propina | null>(null);
+  const lista = d.propinas.filter((p) => p.empleadoId === yo.id && p.fecha.startsWith(mes)).sort((a, b) => b.fecha.localeCompare(a.fecha));
+  return (
+    <Bloque titulo={<span className="flex items-center gap-2"><HandCoins className="h-5 w-5 text-primary" />{deOtra ? "Propinas" : "Mis propinas"}</span>} desc="Van aparte: no se suman a la comisión ni a los ingresos del centro." extra={<Meses mes={mes} onMes={onMes} />}>
+      <div className="mb-5 flex flex-wrap items-end justify-between gap-4"><div><p className="text-sm text-muted-foreground">Total del mes</p><p className="text-3xl font-bold tracking-tight text-primary">{pesos(lista.reduce((s, p) => s + p.monto, 0))}</p></div><Boton onClick={() => setNueva(true)}><Plus className="h-4 w-4" />Agregar propina</Boton></div>
+      {lista.length ? <ul className="divide-y rounded-lg border">{lista.map((p) => <li key={p.id} className="flex items-center justify-between gap-4 p-4"><div className="min-w-0"><p className="font-medium">{pesos(p.monto)}</p><p className="break-words text-sm text-muted-foreground">{fechaTexto(p.fecha, { day: "numeric", month: "short" })}{p.medio && ` · ${medioTexto(p.medio)}, en la caja`}{p.nota && ` · ${p.nota}`}</p></div><Boton variante="outline" tam="icon" aria-label={`Eliminar propina de ${pesos(p.monto)}`} onClick={() => setBorrar(p)}><Trash2 className="h-4 w-4 text-destructive" /></Boton></li>)}</ul> : <Vacio>No hay propinas registradas en este mes.</Vacio>}
+      {nueva && <Formulario titulo="Agregar propina" inicial={{ fecha: hoy() }} onCerrar={() => setNueva(false)}
+        campos={[{ k: "monto", label: "Monto", tipo: "number", min: 1, paso: "0.01" }, { k: "fecha", label: "Fecha", tipo: "date" }, { k: "nota", label: "Nota", opcional: true, ejemplo: "Ej. en efectivo" }]}
+        onGuardar={(v) => propina({ empleadoId: yo.id, monto: Number(v.monto), fecha: v.fecha, nota: v.nota.slice(0, 200) }, "Propina guardada")} />}
+      {borrar && <Confirmar titulo="¿Eliminar la propina?" texto={`${pesos(borrar.monto)} del ${fechaTexto(borrar.fecha)}.`} onCerrar={() => setBorrar(null)} onSi={() => propina({ empleadoId: yo.id, borrar: borrar.id }, "Propina eliminada")} />}
+    </Bloque>
+  );
+}
+
+function Panel({ yo: ficha, deOtra }: { yo: Empleado; deOtra?: boolean }) {
   const { d } = useKomni();
+  const yo = d.empleados.find((e) => e.id === ficha.id) ?? ficha; // la ventana se abre con una copia
   const [mes, setMes] = useState(mesActual());
   const h = hoy();
   const mias = d.citas.filter((c) => c.empleadoId === yo.id && c.estado !== "cancelada").sort((a, b) => (a.fecha + a.hora).localeCompare(b.fecha + b.hora));
   const deHoy = mias.filter((c) => c.fecha === h), futuras = mias.filter((c) => c.fecha > h), hechas = mias.filter((c) => c.estado === "finalizada" && c.fecha.startsWith(mes));
+  const pendientes = mias.filter((c) => c.fecha >= h && c.estado !== "finalizada");
   const serv = (c: Cita) => d.servicios.find((s) => s.id === c.servicioId), cli = (c: Cita) => d.clientes.find((k) => k.id === c.clienteId)?.nombre ?? "Clienta sin nombre";
   const total = hechas.reduce((s, c) => s + c.precio, 0);
   const turno = (c: Cita, conFecha: boolean) => (
@@ -219,10 +314,11 @@ function Panel({ yo, deOtra }: { yo: Empleado; deOtra?: boolean }) {
   return (
     <div className="space-y-6">
       <Tarjeta className="flex flex-wrap items-center gap-5 p-5 sm:p-6">
-        <span className="flex h-16 w-16 items-center justify-center rounded-2xl text-2xl font-bold text-white" style={{ background: yo.color }}>{yo.nombre[0]}</span>
-        <div className="min-w-0 flex-1"><p className="text-sm text-muted-foreground">{deOtra ? "Profesional" : "Mi perfil"}</p><h2 className="text-3xl font-bold tracking-tight">{yo.nombre}</h2><p className="text-muted-foreground">{yo.puesto}</p></div>
+        <Foto de={yo} className="h-24 w-24 text-3xl" />
+        <div className="min-w-0 flex-1 basis-44"><p className="text-sm text-muted-foreground">{deOtra ? "Profesional" : "Mi perfil"}</p><h2 className="break-words text-2xl font-bold tracking-tight sm:text-3xl">{yo.nombre}</h2><p className="text-muted-foreground">{yo.puesto}</p><CambiarFoto yo={yo} /></div>
         <div className="rounded-lg border border-accent/50 bg-accent/10 px-4 py-3 text-center"><p className="text-xs text-muted-foreground">{deOtra ? "Comisión" : "Mi comisión"}</p><p className="text-2xl font-bold text-primary">{yo.comision}%</p></div>
       </Tarjeta>
+      <div className="grid items-start gap-6 xl:grid-cols-2"><MiHorario yo={yo} turnos={pendientes} /><Ausencias yo={yo} turnos={pendientes} /></div>
       <div className="grid items-start gap-6 xl:grid-cols-2">
         <Bloque titulo={<span className="flex items-center gap-2"><CalendarClock className="h-5 w-5 text-primary" />Turnos de hoy</span>} desc={mayus(fechaTexto(h, { weekday: "long", day: "numeric", month: "long" }))}>{deHoy.length ? <ul className="space-y-3">{deHoy.map((c) => turno(c, false))}</ul> : <Vacio>No hay turnos para hoy.</Vacio>}</Bloque>
         <Bloque titulo={<span className="flex items-center gap-2"><Calendar className="h-5 w-5 text-primary" />Próximos turnos</span>} desc="Desde mañana en adelante">{futuras.length ? <ul className="space-y-3">{futuras.map((c) => turno(c, true))}</ul> : <Vacio>No hay turnos futuros agendados.</Vacio>}</Bloque>
@@ -231,6 +327,7 @@ function Panel({ yo, deOtra }: { yo: Empleado; deOtra?: boolean }) {
         <div className="mb-5 grid gap-4 sm:grid-cols-3"><Cifra nombre="Turnos finalizados" valor={hechas.length} /><Cifra nombre="Total en servicios" valor={pesos(total)} /><Cifra nombre="Comisión del mes" valor={pesos((total * yo.comision) / 100)} /></div>
         {hechas.length ? <ul className="divide-y rounded-lg border">{hechas.map((c) => <li key={c.id} className="flex items-center justify-between gap-4 p-4"><div><p className="font-medium">{serv(c)?.nombre}</p><p className="text-sm text-muted-foreground">{fechaTexto(c.fecha, { day: "numeric", month: "short" })} · {cli(c)}</p></div><div className="text-right"><p className="font-semibold text-primary">{pesos((c.precio * yo.comision) / 100)}</p><p className="text-xs text-muted-foreground">de {pesos(c.precio)}</p></div></li>)}</ul> : <Vacio>No hay turnos finalizados en este mes.</Vacio>}
       </Bloque>
+      <Propinas yo={yo} mes={mes} onMes={setMes} deOtra={deOtra} />
     </div>
   );
 }

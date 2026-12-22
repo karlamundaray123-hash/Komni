@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { ArrowLeft, ArrowRight, Check, Clock } from "lucide-react";
-import { claveValida, fechaTexto, HORARIOS, minutos, pedir, pesos, REGLA_CLAVE, type Empleado, type Servicio } from "../datos";
+import { claveValida, atiende, fechaTexto, HORARIOS, jornada, minutos, pedir, pesos, REGLA_CLAVE, type Empleado, type Google, type Servicio } from "../datos";
+import { medir as medirVisita, reservaHecha } from "../google";
 import { Logo, Simbolo } from "../logo";
-import { Boton, Calendario, claseCampo, cx, Tarjeta, Vacio } from "../ui";
+import { Boton, Calendario, claseCampo, cx, Foto, Tarjeta, Vacio } from "../ui";
 
-interface Publico { servicios: Servicio[]; empleados: Pick<Empleado, "id" | "nombre" | "puesto" | "color">[]; activado: boolean; registro: boolean; hoy: string; minuto: number }
+interface Publico { servicios: Servicio[]; empleados: Pick<Empleado, "id" | "nombre" | "puesto" | "color" | "horario" | "espera" | "foto">[]; activado: boolean; registro: boolean; google: Google; hoy: string; minuto: number }
 
 /* ================= Entrada ================= */
 type CampoClave = [clave: string, etiqueta: string, tipo: string, autocompletar: string];
@@ -100,7 +101,7 @@ export const CambiarClave = ({ obligatorio, onListo, onSalir }: { obligatorio: b
   </Acceso>);
 
 /* ================= Reservar ================= */
-export function Reservar() {
+export function Reservar({ medir }: { medir: boolean }) {
   const [d, setD] = useState<Publico | null>(null), [falla, setFalla] = useState("");
   const [ocupados, setOcupados] = useState<{ hora: string; duracion: number }[] | null>(null);
   const [paso, setPaso] = useState(1);
@@ -109,6 +110,7 @@ export function Reservar() {
   const [error, setError] = useState(""), [enviando, setEnviando] = useState(false);
   const cargar = useCallback(() => { setFalla(""); pedir<Publico>("publico").then(setD).catch((x: Error) => setFalla(x.message)); }, []);
   useEffect(cargar, [cargar]);
+  useEffect(() => { if (medir && d) medirVisita(d.google); }, [medir, d]);
   const [vuelta, setVuelta] = useState(0);
   useEffect(() => {
     if (!fecha || !e) return;
@@ -119,7 +121,7 @@ export function Reservar() {
   }, [fecha, e, vuelta]);
   const serv = d?.servicios.find((x) => x.id === s), emp = d?.empleados.find((x) => x.id === e);
   const libre = (h: string) => {
-    if (!d || !fecha || !ocupados || !serv) return false;
+    if (!d || !fecha || !ocupados || !serv || !emp || !atiende(emp, fecha, h, serv.duracion)) return false;
     const ini = minutos(h);
     return (fecha > d.hoy || ini > d.minuto) && !ocupados.some((o) => ini < minutos(o.hora) + o.duracion && minutos(o.hora) < ini + serv.duracion);
   };
@@ -133,7 +135,7 @@ export function Reservar() {
     if (t.replace(/\D/g, "").length < 7) return setError("Escribe un teléfono válido.");
     if (!/^\S+@\S+\.\S+$/.test(m)) return setError("Escribe un email válido.");
     setEnviando(true);
-    try { await pedir("reservar", { nombre: n, telefono: t, email: m, servicioId: s, empleadoId: e, fecha, hora }); setError(""); setPaso(4); }
+    try { await pedir("reservar", { nombre: n, telefono: t, email: m, servicioId: s, empleadoId: e, fecha, hora }); setError(""); setPaso(4); reservaHecha(serv?.nombre ?? "", serv?.precio ?? 0); }
     catch (x) { setError((x as Error).message); setVuelta((k) => k + 1); }
     setEnviando(false);
   };
@@ -155,13 +157,13 @@ export function Reservar() {
             <h3 className="mb-3 text-sm font-medium">Servicio</h3>
             <div className="mb-6 grid gap-3 sm:grid-cols-2">{d.servicios.map((x) => <button key={x.id} aria-pressed={s === x.id} onClick={() => { setS(x.id); setHora(""); }} className={opcion(s === x.id)}><span className="flex justify-between gap-2 font-semibold">{x.nombre}{s === x.id && <Check className="h-5 w-5 text-primary" />}</span><span className="mt-1 block text-sm text-muted-foreground">{x.descripcion}</span><span className="mt-3 flex items-center gap-3 text-sm"><span className="flex items-center gap-1 text-muted-foreground"><Clock className="h-3 w-3" />{x.duracion} min</span><b className="text-primary">{pesos(x.precio)}</b></span></button>)}</div>
             <h3 className="mb-3 text-sm font-medium">Profesional</h3>
-            <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3">{d.empleados.map((x) => <button key={x.id} aria-pressed={e === x.id} onClick={() => { setE(x.id); setHora(""); }} className={cx(opcion(e === x.id), "flex items-center gap-3")}><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-semibold text-white" style={{ background: x.color }}>{x.nombre[0]}</span><span><span className="block font-medium leading-tight">{x.nombre}</span><span className="text-xs text-muted-foreground">{x.puesto}</span></span></button>)}</div>
+            <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3">{d.empleados.map((x) => <button key={x.id} aria-pressed={e === x.id} onClick={() => { setE(x.id); setHora(""); if (fecha && !jornada(x, fecha)) setFecha(undefined); }} className={cx(opcion(e === x.id), "flex items-center gap-3")}><Foto de={x} className="h-12 w-12 text-base" /><span><span className="block font-medium leading-tight">{x.nombre}</span><span className="text-xs text-muted-foreground">{x.puesto}</span></span></button>)}</div>
             {pie(2, !!s && !!e)}
           </>}
           {paso === 2 && <>
             <h2 className="text-2xl font-semibold">Elige fecha y hora</h2><p className="mb-6 mt-1 text-sm text-muted-foreground">{serv?.nombre} con {emp?.nombre}</p>
-            <div className="grid gap-6 md:grid-cols-2"><Calendario valor={fecha} desde={d.hoy} onDia={(f) => { setFecha(f); setHora(""); }} />
-              <div><h3 className="mb-3 text-sm font-medium">Hora disponible</h3>{!fecha ? <p className="text-sm text-muted-foreground">Selecciona primero una fecha.</p> : !ocupados ? <p className="text-sm text-muted-foreground">Buscando horarios...</p> : !HORARIOS.some(libre) ? <Vacio>No quedan horarios ese día. Prueba con otra fecha.</Vacio> : <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">{HORARIOS.map((h) => <button key={h} disabled={!libre(h)} aria-pressed={hora === h} onClick={() => setHora(h)} className={cx("h-11 rounded-md border text-sm transition-colors disabled:cursor-not-allowed disabled:line-through disabled:opacity-40", hora === h ? "border-primary bg-primary text-primary-foreground" : "enabled:hover:border-primary")}>{h}</button>)}</div>}</div></div>
+            <div className="grid gap-6 md:grid-cols-2"><div><Calendario valor={fecha} desde={d.hoy} cerrado={(f) => !!emp && !jornada(emp, f)} onDia={(f) => { setFecha(f); setHora(""); }} /></div>
+              <div><h3 className="mb-3 text-sm font-medium">Hora disponible</h3>{!fecha ? <p className="text-sm text-muted-foreground">Selecciona primero una fecha.</p> : !ocupados ? <p className="text-sm text-muted-foreground">Buscando horarios...</p> : !HORARIOS.some(libre) ? <Vacio>No quedan horarios ese día. Prueba con otra fecha.</Vacio> : <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">{HORARIOS.filter((h) => atiende(emp!, fecha, h, serv!.duracion)).map((h) => <button key={h} disabled={!libre(h)} aria-pressed={hora === h} onClick={() => setHora(h)} className={cx("h-11 rounded-md border text-sm transition-colors disabled:cursor-not-allowed disabled:line-through disabled:opacity-40", hora === h ? "border-primary bg-primary text-primary-foreground" : "enabled:hover:border-primary")}>{h}</button>)}</div>}</div></div>
             {pie(3, !!fecha && !!hora)}
           </>}
           {paso === 3 && <form onSubmit={confirmar} noValidate>

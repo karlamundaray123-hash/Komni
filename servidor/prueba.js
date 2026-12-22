@@ -65,7 +65,7 @@ function preparar() {
   const d = { servicios: [], empleados: [], clientes: [], citas: [], productos: [], movimientos: [] };
   const P = " (prueba)";
   d.servicios = SERVICIOS.map(([id, n, descripcion, duracion, precio]) => ({ id: `demo-${id}`, nombre: n + P, descripcion, duracion, precio, activo: true }));
-  d.empleados = EQUIPO.map(([id, n, puesto, color, comision]) => ({ id: `demo-${id}`, nombre: n + P, puesto, color, comision, kpis: null, activo: true }));
+  d.empleados = EQUIPO.map(([id, n, puesto, color, comision]) => ({ id: `demo-${id}`, nombre: n + P, puesto, color, comision, kpis: null, activo: true, horario: null, espera: 0, foto: "" }));
   d.productos = PRODUCTOS.map(([n, categoria, stock, minimo, precio], i) => ({ id: `demo-prod-${i + 1}`, nombre: n + P, categoria, stock, minimo, precio }));
   d.movimientos = GASTOS.filter(([f]) => f <= hoy).map(([fecha, concepto, monto], i) => ({ id: `demo-gasto-${i + 1}`, fecha, concepto: concepto + P, tipo: "egreso", monto }));
 
@@ -107,7 +107,7 @@ function preparar() {
   return d;
 }
 
-const T = ["servicios", "empleados", "clientes", "citas", "productos", "ventas", "movimientos"];
+const T = ["servicios", "empleados", "clientes", "citas", "productos", "ventas", "movimientos", "propinas", "ausencias"];
 const contar = async (c, donde) => { const r = {}; for (const t of T) r[t] = Number((await c.query(`SELECT count(*) AS n FROM ${t} WHERE id ${donde} 'demo-%'`)).rows[0].n); return r; };
 const anotar = (c, detalle) => c.query("INSERT INTO registros (usuario, accion, tipo, detalle) VALUES ('Komni', 'Datos de prueba', 'datos', $1)", [detalle]);
 
@@ -132,6 +132,7 @@ async function quitar(c) {
   await c.query(`DELETE FROM citas WHERE ${DE}`);
   await c.query("DELETE FROM productos WHERE id LIKE 'demo-%'");
   await c.query(`DELETE FROM clientes WHERE id LIKE 'demo-%' AND NOT EXISTS (SELECT 1 FROM "user" u WHERE u."clienteId" = clientes.id)`);
+  for (const t of ["propinas", "ausencias"]) await c.query(`DELETE FROM ${t} WHERE empleado_id LIKE 'demo-%'`);
   await c.query(`DELETE FROM empleados WHERE id LIKE 'demo-%' AND NOT EXISTS (SELECT 1 FROM citas WHERE empleado_id = empleados.id) AND NOT EXISTS (SELECT 1 FROM "user" u WHERE u."empleadoId" = empleados.id)`);
   await c.query("DELETE FROM servicios WHERE id LIKE 'demo-%' AND NOT EXISTS (SELECT 1 FROM citas WHERE servicio_id = servicios.id)");
   for (const t of ["empleados", "servicios"]) await c.query(`UPDATE ${t} SET activo = false WHERE id LIKE 'demo-%'`);
